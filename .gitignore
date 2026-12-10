@@ -1,0 +1,30 @@
+# Env
+.env
+.env.local
+.env.*.local
+
+# Node
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+backend/.venv/
+backend/venv/
+*.egg-info/
+
+# Docker volumes / data
+postgres-data/
+redis-data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

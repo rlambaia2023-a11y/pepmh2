@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { IgCard } from "@/components/prenatal/IgCard";
+import { ConsultaForm } from "@/components/prenatal/ConsultaForm";
+import { AlertasPanel } from "@/components/prenatal/AlertasPanel";
+import { SoapViewer } from "@/components/SoapViewer";
+import { CalculadorasPanel } from "@/components/prenatal/CalculadorasPanel";
+
+export default function PreNatalPage() {
+  const [igData, setIgData] = useState<any>(null);
+  const [consulta, setConsulta] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<"consulta" | "exames">("consulta");
+
+  async function calcularIg(dados: any) {
+    const res = await fetch("/api/prenatal/ig-dpp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dados),
+    });
+    setIgData(await res.json());
+  }
+
+  async function registrarConsulta(dados: any) {
+    setLoading(true);
+    setConsulta(null);
+    try {
+      const res = await fetch("/api/prenatal/consulta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dados),
+      });
+      setConsulta(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-pink-50/30 p-6">
+      <div className="max-w-7xl mx-auto space-y-5">
+
+        {/* Header */}
+        <div className="flex items-center gap-3">
+          <span className="text-3xl">🤰</span>
+          <div>
+            <h1 className="text-2xl font-bold text-pink-800">Pré-natal</h1>
+            <p className="text-pink-500 text-sm">PEPMH2 — Ginecologia e Obstetrícia</p>
+          </div>
+        </div>
+
+        {/* IG Card topo */}
+        <IgCard onCalc={calcularIg} igData={igData} />
+
+        {/* Tabs */}
+        <div className="flex gap-2 border-b border-pink-100">
+          {(["consulta", "exames"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`pb-2 px-4 text-sm font-medium capitalize transition-colors ${
+                tab === t
+                  ? "border-b-2 border-pink-500 text-pink-700"
+                  : "text-slate-400 hover:text-slate-600"
+              }`}
+            >
+              {t === "consulta" ? "📋 Consulta" : "🧪 Exames"}
+            </button>
+          ))}
+        </div>
+
+        {tab === "consulta" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <ConsultaForm
+              onSubmit={registrarConsulta}
+              loading={loading}
+              igSemanas={igData?.ig_adotada?.semanas}
+              igDias={igData?.ig_adotada?.dias}
+            />
+            <div className="space-y-4">
+              {consulta?.alertas?.length > 0 && (
+                <AlertasPanel alertas={consulta.alertas} />
+              )}
+              <SoapViewer soap={consulta?.soap ?? null} loading={loading} />
+            </div>
+          </div>
+        )}
+
+        {tab === "exames" && igData && (
+          <ExamesPanel igSemanas={igData.ig_adotada.semanas} />
+        )}
+
+        {/* Calculadoras offline — disponíveis em qualquer aba */}
+        <CalculadorasPanel />
+      </div>
+    </div>
+  );
+}
+
+function ExamesPanel({ igSemanas }: { igSemanas: number }) {
+  const [resultado, setResultado] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function buscar() {
+    setLoading(true);
+    const res = await fetch("/api/prenatal/exames-indicados", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ig_semanas: igSemanas }),
+    });
+    const data = await res.json();
+    setResultado(data.resultado);
+    setLoading(false);
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-pink-100 p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-slate-700">🧪 Exames indicados para {igSemanas} semanas</h3>
+        <button
+          onClick={buscar}
+          disabled={loading}
+          className="bg-pink-600 hover:bg-pink-700 text-white text-sm px-4 py-2 rounded-lg disabled:bg-slate-300"
+        >
+          {loading ? "Consultando IA..." : "Consultar protocolo"}
+        </button>
+      </div>
+      {resultado && (
+        <div className="prose prose-sm max-w-none text-slate-700 whitespace-pre-line">
+          {resultado}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,274 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+
+type Msg = { role: "medico" | "paciente" | "sistema"; texto: string; ts: string };
+
+// Sala de espera + videochamada
+// O iframe do Jitsi é embutido assim que o médico admite a paciente.
+// Para Daily.co, troca-se o src do iframe pelo link da sala Daily.
+
+export default function SalaPage() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const token = params?.token as string;
+  const isMedico = searchParams?.get("medico") === "true";
+
+  const [fase, setFase] = useState<"espera" | "chamada" | "encerrada">("espera");
+  const [notas, setNotas] = useState("");
+  const [chat, setChat] = useState<Msg[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [micAtivo, setMicAtivo] = useState(true);
+  const [camAtiva, setCamAtiva] = useState(true);
+  const [painelNotas, setPainelNotas] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  // URL do Jitsi — em produção vem do backend via /api/teleconsulta/espera
+  const jitsiRoom = `pepmh2-${token?.slice(0, 12)}`;
+  const jitsiUrl = `https://meet.jit.si/${jitsiRoom}#userInfo.displayName="${isMedico ? "Médico" : "Paciente"}"&config.startWithAudioMuted=false&config.startWithVideoMuted=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_BRAND_WATERMARK=false&interfaceConfig.DEFAULT_REMOTE_DISPLAY_NAME=Paciente`;
+
+  // Simulação: médico inicia sala automaticamente
+  useEffect(() => {
+    if (isMedico) {
+      setTimeout(() => {
+        setChat((c) => [...c, { role: "sistema", texto: "Sala aberta. Aguardando paciente...", ts: new Date().toISOString() }]);
+      }, 800);
+    } else {
+      setChat((c) => [...c, { role: "sistema", texto: "Você está na sala de espera. O médico será notificado.", ts: new Date().toISOString() }]);
+    }
+  }, [isMedico]);
+
+  function entrarChamada() {
+    setFase("chamada");
+    setChat((c) => [...c, { role: "sistema", texto: "Conexão iniciada.", ts: new Date().toISOString() }]);
+  }
+
+  function encerrar() {
+    setFase("encerrada");
+    setChat((c) => [...c, { role: "sistema", texto: "Teleconsulta encerrada.", ts: new Date().toISOString() }]);
+  }
+
+  function enviarChat() {
+    if (!chatInput.trim()) return;
+    setChat((c) => [...c, { role: isMedico ? "medico" : "paciente", texto: chatInput, ts: new Date().toISOString() }]);
+    setChatInput("");
+  }
+
+  async function salvarNotas() {
+    await fetch("/api/teleconsulta/notas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teleconsulta_id: token, notas }),
+    });
+  }
+
+  if (fase === "encerrada") {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="text-5xl">✅</div>
+          <h2 className="text-white text-xl font-semibold">Teleconsulta encerrada</h2>
+          {isMedico && notas && (
+            <div className="bg-slate-800 rounded-xl p-4 max-w-md text-left">
+              <div className="text-xs text-slate-400 mb-2">Notas da consulta</div>
+              <p className="text-slate-300 text-sm whitespace-pre-line">{notas}</p>
+            </div>
+          )}
+          <div className="flex gap-3 justify-center">
+            {isMedico && (
+              <a href="/prontuario" className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm">
+                Registrar prontuário
+              </a>
+            )}
+            <a href={isMedico ? "/teleconsulta" : "/"} className="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg text-sm">
+              Sair
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen bg-slate-900 flex flex-col overflow-hidden">
+      {/* Barra superior */}
+      <div className="bg-slate-800 border-b border-slate-700 px-4 py-2 flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-white font-semibold text-sm">📹 PEPMH2 Teleconsulta</span>
+          {fase === "chamada" && (
+            <span className="flex items-center gap-1 text-green-400 text-xs">
+              <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+              Em andamento
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {isMedico && (
+            <button
+              onClick={() => setPainelNotas(!painelNotas)}
+              className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${
+                painelNotas ? "bg-indigo-600 border-indigo-500 text-white" : "border-slate-600 text-slate-400 hover:text-white"
+              }`}
+            >
+              📋 Notas
+            </button>
+          )}
+          {fase === "chamada" && (
+            <button onClick={encerrar} className="bg-red-600 hover:bg-red-500 text-white text-xs px-3 py-1.5 rounded-lg">
+              Encerrar
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Conteúdo principal */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Sala de espera (antes de iniciar) */}
+        {fase === "espera" && (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center space-y-5 max-w-sm">
+              <div className="text-5xl">{isMedico ? "👩‍⚕️" : "🏥"}</div>
+              <h2 className="text-white text-xl font-semibold">
+                {isMedico ? "Sala de espera" : "Aguardando médico..."}
+              </h2>
+              {!isMedico && (
+                <>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Motivo da consulta (opcional)</label>
+                    <textarea
+                      value={motivo}
+                      onChange={(e) => setMotivo(e.target.value)}
+                      rows={2}
+                      placeholder="Descreva brevemente o motivo..."
+                      className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <p className="text-slate-400 text-sm">
+                    Certifique-se de que sua câmera e microfone estão funcionando.
+                  </p>
+                </>
+              )}
+              {isMedico && (
+                <div className="space-y-2">
+                  <div className="bg-slate-800 rounded-xl border border-slate-700 p-4 text-sm text-slate-300">
+                    Token: <span className="text-indigo-400 font-mono">{token?.slice(0, 12)}…</span>
+                  </div>
+                  <p className="text-slate-400 text-xs">Compartilhe o link com a paciente e aguarde ela entrar.</p>
+                </div>
+              )}
+              <button
+                onClick={entrarChamada}
+                className="w-full bg-green-600 hover:bg-green-500 text-white py-3 rounded-xl font-medium transition-colors"
+              >
+                {isMedico ? "📹 Abrir videochamada" : "📹 Entrar na consulta"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Videochamada */}
+        {fase === "chamada" && (
+          <div className="flex-1 flex overflow-hidden">
+            {/* Iframe Jitsi */}
+            <div className="flex-1 relative bg-black">
+              <iframe
+                ref={iframeRef}
+                src={jitsiUrl}
+                allow="camera; microphone; fullscreen; display-capture; autoplay"
+                className="w-full h-full border-0"
+                title="Teleconsulta PEPMH2"
+              />
+
+              {/* Controles flutuantes */}
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 bg-slate-900/80 backdrop-blur rounded-2xl px-4 py-2">
+                <button
+                  onClick={() => setMicAtivo(!micAtivo)}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${
+                    micAtivo ? "bg-slate-700 hover:bg-slate-600" : "bg-red-600 hover:bg-red-500"
+                  }`}
+                >
+                  {micAtivo ? "🎤" : "🔇"}
+                </button>
+                <button
+                  onClick={() => setCamAtiva(!camAtiva)}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${
+                    camAtiva ? "bg-slate-700 hover:bg-slate-600" : "bg-red-600 hover:bg-red-500"
+                  }`}
+                >
+                  {camAtiva ? "📹" : "📵"}
+                </button>
+                <button
+                  onClick={encerrar}
+                  className="w-10 h-10 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-lg"
+                >
+                  📵
+                </button>
+              </div>
+            </div>
+
+            {/* Painel lateral */}
+            <div className="w-72 bg-slate-800 border-l border-slate-700 flex flex-col">
+              {/* Chat */}
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-700 text-xs text-slate-400 font-medium">
+                  Chat
+                </div>
+                <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                  {chat.map((m, i) => (
+                    <div key={i} className={m.role === "sistema" ? "text-center" : ""}>
+                      {m.role === "sistema" ? (
+                        <span className="text-xs text-slate-500 italic">{m.texto}</span>
+                      ) : (
+                        <div className={`flex ${m.role === (isMedico ? "medico" : "paciente") ? "justify-end" : "justify-start"}`}>
+                          <div className={`max-w-[80%] rounded-xl px-3 py-2 text-xs ${
+                            m.role === (isMedico ? "medico" : "paciente")
+                              ? "bg-indigo-700 text-white"
+                              : "bg-slate-700 text-slate-200"
+                          }`}>
+                            {m.texto}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="p-2 border-t border-slate-700 flex gap-2">
+                  <input
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && enviarChat()}
+                    placeholder="Mensagem..."
+                    className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none"
+                  />
+                  <button onClick={enviarChat} className="bg-indigo-600 text-white px-2 rounded-lg text-xs">→</button>
+                </div>
+              </div>
+
+              {/* Notas (apenas médico) */}
+              {isMedico && painelNotas && (
+                <div className="border-t border-slate-700 p-3 space-y-2">
+                  <div className="text-xs text-slate-400 font-medium">📋 Notas da consulta</div>
+                  <textarea
+                    value={notas}
+                    onChange={(e) => setNotas(e.target.value)}
+                    rows={5}
+                    placeholder="Queixa, exame físico, conduta..."
+                    className="w-full bg-slate-700 border border-slate-600 rounded-lg px-2 py-2 text-xs text-white placeholder-slate-500 resize-none focus:outline-none"
+                  />
+                  <button
+                    onClick={salvarNotas}
+                    className="w-full bg-slate-600 hover:bg-slate-500 text-slate-200 py-1.5 rounded-lg text-xs"
+                  >
+                    Salvar rascunho
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

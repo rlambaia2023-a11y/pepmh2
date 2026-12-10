@@ -1,0 +1,203 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+
+type Sessao = {
+  id: string;
+  paciente: string;
+  agendada_para: string;
+  status: string;
+  link_token: string;
+  provider: string;
+};
+
+const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
+  agendada:         { label: "Agendada",          cor: "text-slate-400" },
+  sala_aberta:      { label: "Sala aberta",        cor: "text-yellow-400" },
+  paciente_aguarda: { label: "Paciente aguarda",   cor: "text-orange-400 animate-pulse" },
+  em_andamento:     { label: "Em andamento",       cor: "text-green-400" },
+  encerrada:        { label: "Encerrada",          cor: "text-slate-500" },
+  cancelada:        { label: "Cancelada",          cor: "text-red-400" },
+};
+
+// Mock de sessões para demonstração
+const MOCK_SESSOES: Sessao[] = [
+  {
+    id: "tc-1",
+    paciente: "Ana Paula Souza",
+    agendada_para: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T09:00"),
+    status: "agendada",
+    link_token: "abc123demo",
+    provider: "jitsi",
+  },
+  {
+    id: "tc-2",
+    paciente: "Carla Mendes",
+    agendada_para: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T10:30"),
+    status: "paciente_aguarda",
+    link_token: "def456demo",
+    provider: "jitsi",
+  },
+];
+
+export default function TeleconsultaPage() {
+  const [sessoes, setSessoes] = useState<Sessao[]>(MOCK_SESSOES);
+  const [criando, setCriando] = useState(false);
+  const [novoPaciente, setNovoPaciente] = useState("");
+  const [novaData, setNovaData] = useState(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  });
+
+  async function criarSessao() {
+    if (!novoPaciente.trim()) return;
+    setCriando(true);
+    try {
+      // Em produção: POST /api/teleconsulta/criar
+      const nova: Sessao = {
+        id: `tc-${Date.now()}`,
+        paciente: novoPaciente,
+        agendada_para: new Date(novaData).toISOString(),
+        status: "agendada",
+        link_token: Math.random().toString(36).slice(2),
+        provider: "jitsi",
+      };
+      setSessoes((s) => [nova, ...s]);
+      setNovoPaciente("");
+    } finally {
+      setCriando(false);
+    }
+  }
+
+  function abrirSala(sessao: Sessao) {
+    setSessoes((s) =>
+      s.map((x) => x.id === sessao.id ? { ...x, status: "sala_aberta" } : x)
+    );
+    window.open(`/teleconsulta/sala/${sessao.link_token}?medico=true`, "_blank");
+  }
+
+  const aguardando = sessoes.filter((s) => s.status === "paciente_aguarda");
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white">
+      {/* Navbar */}
+      <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Link href="/" className="text-slate-400 hover:text-white text-sm">← PEPMH2</Link>
+          <span className="text-slate-600">|</span>
+          <h1 className="text-white font-semibold">📹 Teleconsulta</h1>
+        </div>
+        <span className="text-xs text-slate-500">WebRTC · LGPD-compliant</span>
+      </nav>
+
+      <div className="max-w-4xl mx-auto p-5 space-y-5">
+        {/* Alerta: pacientes aguardando */}
+        {aguardando.length > 0 && (
+          <div className="bg-orange-900/30 border border-orange-500/50 rounded-xl p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="text-orange-400 text-xl animate-pulse">🔔</span>
+              <div>
+                <div className="text-orange-300 font-semibold text-sm">
+                  {aguardando.length} paciente{aguardando.length > 1 ? "s" : ""} aguardando na sala de espera
+                </div>
+                <div className="text-orange-400/70 text-xs">
+                  {aguardando.map((s) => s.paciente).join(", ")}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => abrirSala(aguardando[0])}
+              className="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-lg text-sm font-medium"
+            >
+              Atender agora →
+            </button>
+          </div>
+        )}
+
+        {/* Nova sessão */}
+        <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
+          <h2 className="text-white font-semibold mb-4">Nova teleconsulta</h2>
+          <div className="flex gap-3 flex-wrap">
+            <input
+              value={novoPaciente}
+              onChange={(e) => setNovoPaciente(e.target.value)}
+              placeholder="Nome da paciente"
+              className="flex-[2] min-w-[200px] bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <input
+              type="datetime-local"
+              value={novaData}
+              onChange={(e) => setNovaData(e.target.value)}
+              className="flex-1 min-w-[180px] bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              onClick={criarSessao}
+              disabled={criando || !novoPaciente.trim()}
+              className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
+            >
+              {criando ? "Criando..." : "Criar sala"}
+            </button>
+          </div>
+        </div>
+
+        {/* Lista de sessões */}
+        <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+          <div className="px-5 py-3 border-b border-slate-700">
+            <h2 className="text-white font-semibold">Sessões</h2>
+          </div>
+          <div className="divide-y divide-slate-700/50">
+            {sessoes.map((s) => {
+              const st = STATUS_LABEL[s.status] ?? { label: s.status, cor: "text-slate-400" };
+              const hora = new Date(s.agendada_para).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+              const data = new Date(s.agendada_para).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+              const linkPac = `/teleconsulta/sala/${s.link_token}`;
+
+              return (
+                <div key={s.id} className="px-5 py-4 flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-white font-medium truncate">{s.paciente}</div>
+                    <div className="text-slate-400 text-xs mt-0.5">
+                      {data} às {hora} · {s.provider}
+                    </div>
+                  </div>
+
+                  <div className={`text-xs font-medium ${st.cor} whitespace-nowrap`}>
+                    ● {st.label}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* Botão copiar link da paciente */}
+                    <button
+                      onClick={() => navigator.clipboard.writeText(`${window.location.origin}${linkPac}`)}
+                      title="Copiar link da paciente"
+                      className="text-xs text-slate-400 hover:text-white border border-slate-600 px-2 py-1.5 rounded-lg transition-colors"
+                    >
+                      🔗 Link
+                    </button>
+
+                    {/* Abrir sala */}
+                    {["agendada", "sala_aberta", "paciente_aguarda"].includes(s.status) && (
+                      <button
+                        onClick={() => abrirSala(s)}
+                        className="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                      >
+                        {s.status === "paciente_aguarda" ? "⚡ Atender" : "📹 Abrir sala"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {sessoes.length === 0 && (
+              <div className="p-8 text-center text-slate-500 text-sm">
+                Nenhuma teleconsulta agendada
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

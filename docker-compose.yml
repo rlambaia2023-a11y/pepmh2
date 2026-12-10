@@ -1,0 +1,212 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────
+# PEPMH2 — Stack completa
+#
+# Serviços:
+#   db        → PostgreSQL 16
+#   redis     → Cache / sessões / filas de lembrete
+#   ollama    → MedGemma 2 offline (GPU ou CPU)
+#   backend   → FastAPI (Python 3.12)
+#   frontend  → Next.js 15
+#   jitsi     → Teleconsulta self-hosted (opcional, perfil "jitsi")
+#
+# Iniciar (modo padrão — sem Jitsi):
+#   docker compose up -d
+#
+# Com Jitsi self-hosted:
+#   docker compose --profile jitsi up -d
+#
+# Puxar MedGemma 2 (rodar uma vez):
+#   docker compose exec ollama ollama pull medgemma2
+# ─────────────────────────────────────────────────────────────
+
+networks:
+  pepmh2:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  jitsi_config:
+  jitsi_prosody:
+
+services:
+
+  # ── BANCO DE DADOS ─────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: pepmh2-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-pepmh2}
+      POSTGRES_USER:     ${POSTGRES_USER:-pepmh2}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # Schemas inicializados na ordem correta
+      - ./backend/app/models/00_auth_stub.sql:/docker-entrypoint-initdb.d/00_auth_stub.sql:ro
+      - ./backend/app/models/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./backend/app/models/schema_prenatal.sql:/docker-entrypoint-initdb.d/02_prenatal.sql:ro
+      - ./backend/app/models/schema_tego.sql:/docker-entrypoint-initdb.d/03_tego.sql:ro
+      - ./backend/app/models/schema_agenda.sql:/docker-entrypoint-initdb.d/04_agenda.sql:ro
+      - ./backend/app/models/schema_teleconsulta.sql:/docker-entrypoint-initdb.d/05_teleconsulta.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - pepmh2
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pepmh2} -d ${POSTGRES_DB:-pepmh2}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── REDIS ──────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: pepmh2-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - pepmh2
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ── OLLAMA: rodando no host (já instalado com MedGemma 2)
+  # Acesso via host.docker.internal:11434 — sem container aqui.
+
+  # ── BACKEND (FastAPI) ──────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pepmh2-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL:  postgresql+asyncpg://${POSTGRES_USER:-pepmh2}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-pepmh2}
+      REDIS_URL:     redis://redis:6379/0
+      OLLAMA_URL:    http://host.docker.internal:11434
+      OLLAMA_MODEL:  ${OLLAMA_MODEL:-medgemma2}
+      FRONTEND_URL:  ${FRONTEND_URL:-http://localhost:3000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    networks:
+      - pepmh2
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - ./backend:/app   # hot-reload em dev; remova em prod
+
+  # ── FRONTEND (Next.js) ─────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    container_name: pepmh2-frontend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BACKEND_URL:            http://backend:8000
+      NEXT_PUBLIC_API_URL:    ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXTAUTH_SECRET:        ${NEXTAUTH_SECRET:?Defina NEXTAUTH_SECRET no .env}
+      NEXTAUTH_URL:           ${NEXTAUTH_URL:-http://localhost:3000}
+    ports:
+      - "3003:3000"
+    networks:
+      - pepmh2
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # ── JITSI (teleconsulta self-hosted) — perfil opcional ────
+  # docker compose --profile jitsi up -d
+  jitsi-web:
+    profiles: [jitsi]
+    image: jitsi/web:stable-9457
+    container_name: pepmh2-jitsi-web
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL:            ${JITSI_URL:-http://localhost:8443}
+      ENABLE_AUTH:           ${JITSI_ENABLE_AUTH:-0}
+      ENABLE_GUESTS:         1
+      ENABLE_LETSENCRYPT:    0
+      DISABLE_HTTPS:         1
+    ports:
+      - "8443:80"
+    networks:
+      - pepmh2
+    volumes:
+      - jitsi_config:/config
+
+  jitsi-prosody:
+    profiles: [jitsi]
+    image: jitsi/prosody:stable-9457
+    container_name: pepmh2-jitsi-prosody
+    restart: unless-stopped
+    environment:
+      AUTH_TYPE:          internal
+      ENABLE_AUTH:        ${JITSI_ENABLE_AUTH:-0}
+      XMPP_DOMAIN:        meet.pepmh2.local
+      XMPP_AUTH_DOMAIN:   auth.meet.pepmh2.local
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.pepmh2.local
+      XMPP_MUC_DOMAIN:    muc.meet.pepmh2.local
+      JWT_APP_ID:         pepmh2
+      JWT_APP_SECRET:     ${JITSI_JWT_SECRET:-insecure-change-me}
+    networks:
+      - pepmh2
+    volumes:
+      - jitsi_prosody:/config
+
+  jitsi-jicofo:
+    profiles: [jitsi]
+    image: jitsi/jicofo:stable-9457
+    container_name: pepmh2-jitsi-jicofo
+    restart: unless-stopped
+    environment:
+      XMPP_DOMAIN:        meet.pepmh2.local
+      XMPP_AUTH_DOMAIN:   auth.meet.pepmh2.local
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.pepmh2.local
+      JICOFO_AUTH_USER:   focus
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:-jicofo-pass}
+    depends_on: [jitsi-prosody]
+    networks:
+      - pepmh2
+
+  jitsi-jvb:
+    profiles: [jitsi]
+    image: jitsi/jvb:stable-9457
+    container_name: pepmh2-jitsi-jvb
+    restart: unless-stopped
+    environment:
+      XMPP_AUTH_DOMAIN:   auth.meet.pepmh2.local
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.pepmh2.local
+      JVB_AUTH_USER:      jvb
+      JVB_AUTH_PASSWORD:  ${JVB_AUTH_PASSWORD:-jvb-pass}
+      JVB_TCP_HARVESTER_DISABLED: "true"
+      JVB_PORT:           10000
+    ports:
+      - "10000:10000/udp"
+    depends_on: [jitsi-prosody]
+    networks:
+      - pepmh2

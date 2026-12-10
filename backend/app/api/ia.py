@@ -1,0 +1,81 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import Optional
+from app.services.medgemma import gerar_resposta
+from app.prompts.soap_go import (
+    SYSTEM_GO, prompt_soap, prompt_ig_dpp, prompt_risco_pe
+)
+
+router = APIRouter()
+
+
+# ── SOAP ──────────────────────────────────────────────────────────────────────
+
+class SoapRequest(BaseModel):
+    texto_livre: str
+    tipo_consulta: str = "ginecologica"
+    historico: Optional[dict] = None
+
+
+class SoapResponse(BaseModel):
+    soap: str
+    fonte: str  # ollama | vertex
+
+
+@router.post("/soap", response_model=SoapResponse)
+async def gerar_soap(req: SoapRequest):
+    if not req.texto_livre.strip():
+        raise HTTPException(400, "texto_livre não pode estar vazio.")
+    prompt = prompt_soap(req.texto_livre, req.tipo_consulta, req.historico)
+    soap, fonte = await gerar_resposta(prompt, SYSTEM_GO)
+    return SoapResponse(soap=soap, fonte=fonte)
+
+
+# ── IDADE GESTACIONAL / DPP ───────────────────────────────────────────────────
+
+class IgRequest(BaseModel):
+    dum: Optional[str] = None
+    usg_semanas: Optional[int] = None
+    usg_dias: Optional[int] = None
+    data_consulta: Optional[str] = None
+
+
+@router.post("/ig-dpp")
+async def calcular_ig(req: IgRequest):
+    prompt = prompt_ig_dpp(req.dum, req.usg_semanas, req.usg_dias, req.data_consulta)
+    resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
+    return {"resultado": resultado, "fonte": fonte}
+
+
+# ── RISCO PRÉ-ECLÂMPSIA ───────────────────────────────────────────────────────
+
+class RiscoPERequest(BaseModel):
+    dados: dict
+
+
+@router.post("/risco-pe")
+async def avaliar_risco_pe(req: RiscoPERequest):
+    prompt = prompt_risco_pe(req.dados)
+    resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
+    return {"resultado": resultado, "fonte": fonte}
+
+
+# ── DIAGNÓSTICO DIFERENCIAL ───────────────────────────────────────────────────
+
+class DiagRequest(BaseModel):
+    descricao: str
+    area: str = "ginecologia"  # ginecologia | obstetrica | oncologia
+
+
+@router.post("/diagnostico-diferencial")
+async def diagnostico_diferencial(req: DiagRequest):
+    prompt = f"""Área: {req.area.upper()}
+
+Caso clínico:
+{req.descricao}
+
+Liste os 5 principais diagnósticos diferenciais em ordem de probabilidade.
+Para cada um: justificativa, exames confirmatórios e conduta inicial.
+"""
+    resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
+    return {"resultado": resultado, "fonte": fonte}
