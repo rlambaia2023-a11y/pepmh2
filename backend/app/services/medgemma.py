@@ -1,6 +1,6 @@
 """
-Serviço MedGemma 2 — modo dual: Ollama (offline) ou Vertex AI (cloud).
-Tenta Ollama primeiro; se indisponível, cai para Vertex AI.
+Serviço MedGemma 2 — modo tri: Ollama (offline) → Vertex AI (cloud) → Claude API (fallback).
+Ordem de tentativa: Ollama → Vertex AI → Claude. Se nenhum disponível, retorna aviso estruturado.
 """
 import httpx
 import os
@@ -8,8 +8,16 @@ from typing import Optional
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "medgemma2")
-VERTEX_ENDPOINT = os.getenv("VERTEX_ENDPOINT", "")  # Google Vertex AI endpoint
+VERTEX_ENDPOINT = os.getenv("VERTEX_ENDPOINT", "")
 VERTEX_TOKEN = os.getenv("VERTEX_TOKEN", "")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
+
+_MSG_UNAVAILABLE = (
+    "⚠️ Serviço de IA não disponível neste ambiente. "
+    "Configure OLLAMA_URL (Ollama local), VERTEX_ENDPOINT+VERTEX_TOKEN (Vertex AI) "
+    "ou ANTHROPIC_API_KEY (Claude) para ativar análises clínicas com IA."
+)
 
 
 async def _ollama_generate(prompt: str, system: str) -> str:
@@ -41,13 +49,45 @@ async def _vertex_generate(prompt: str, system: str) -> str:
         return resp.json()["predictions"][0]["content"]
 
 
+async def _claude_generate(prompt: str, system: str) -> str:
+    if not ANTHROPIC_API_KEY:
+        raise RuntimeError("ANTHROPIC_API_KEY não configurado.")
+    import anthropic
+    client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
+    msg = await client.messages.create(
+        model=CLAUDE_MODEL,
+        max_tokens=1024,
+        system=system,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return msg.content[0].text
+
+
 async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
     """
-    Retorna (texto_resposta, fonte) onde fonte é 'ollama' ou 'vertex'.
+    Retorna (texto_resposta, fonte) onde fonte é 'ollama', 'vertex', 'claude' ou 'unavailable'.
+    Nunca lança exceção — faz fallback gracioso para mensagem estruturada.
     """
+    # 1. Tenta Ollama (uso local com MedGemma 2)
     try:
         texto = await _ollama_generate(prompt, system)
         return texto, "ollama"
     except Exception:
+        pass
+
+    # 2. Tenta Vertex AI
+    try:
         texto = await _vertex_generate(prompt, system)
         return texto, "vertex"
+    except Exception:
+        pass
+
+    # 3. Tenta Claude API como fallback cloud
+    try:
+        texto = await _claude_generate(prompt, system)
+        return texto, "claude"
+    except Exception:
+        pass
+
+    # 4. Nenhum backend disponível — retorna aviso em vez de 500
+    return _MSG_UNAVAILABLE, "unavailable"
