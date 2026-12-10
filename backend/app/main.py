@@ -1,16 +1,33 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta
+from app.migrate import run_migrations
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_migrations()
+    yield
+
 
 app = FastAPI(
     title="PEPMH2 API",
     description="Backend especializado GO com MedGemma 2",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://pepmh2.mhcuidar.com.br"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:3003",
+        "https://pepmh2.vercel.app",
+        "https://pepmh2.mhcuidar.com.br",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
