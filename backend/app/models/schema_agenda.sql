@@ -69,8 +69,7 @@ CREATE TABLE consultas (
 
   data_hora       TIMESTAMPTZ NOT NULL,
   duracao_min     INT NOT NULL DEFAULT 30,
-  data_hora_fim   TIMESTAMPTZ GENERATED ALWAYS AS
-    (data_hora + make_interval(mins => duracao_min)) STORED,
+  -- data_hora_fim calculado pela app: data_hora + duracao_min minutos
 
   status          consulta_status DEFAULT 'agendada',
   origem          consulta_origem DEFAULT 'medico',
