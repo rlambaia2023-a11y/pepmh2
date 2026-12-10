@@ -3,40 +3,17 @@
 import { useState } from "react";
 import { AgendaCalendario, type Consulta } from "@/components/agenda/AgendaCalendario";
 
-// Mock de dados para demonstração
-const MOCK_CONSULTAS: Consulta[] = [
-  {
-    id: "1",
-    paciente: "Ana Paula Souza",
-    tipo: "pre_natal",
-    data_hora: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T09:00"),
-    duracao_min: 20,
-    status: "confirmada",
-    ig_prevista: "28s3d",
-    motivo: "Consulta de rotina pré-natal",
-  },
-  {
-    id: "2",
-    paciente: "Carla Mendes",
-    tipo: "ginecologica",
-    data_hora: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T10:00"),
-    duracao_min: 30,
-    status: "agendada",
-    motivo: "Resultado de exames",
-  },
-  {
-    id: "3",
-    paciente: "Beatriz Lima",
-    tipo: "urgencia",
-    data_hora: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T14:30"),
-    duracao_min: 45,
-    status: "em_atendimento",
-    motivo: "Dor pélvica intensa",
-  },
-];
+function mockConsultasHoje(): Consulta[] {
+  const d = new Date().toISOString().slice(0, 10);
+  return [
+    { id: "1", paciente: "Ana Paula Souza",  tipo: "pre_natal",   data_hora: `${d}T09:00:00`, duracao_min: 20, status: "confirmada",    ig_prevista: "28s3d", motivo: "Consulta de rotina pré-natal" },
+    { id: "2", paciente: "Carla Mendes",     tipo: "ginecologica", data_hora: `${d}T10:00:00`, duracao_min: 30, status: "agendada",      motivo: "Resultado de exames" },
+    { id: "3", paciente: "Beatriz Lima",     tipo: "urgencia",     data_hora: `${d}T14:30:00`, duracao_min: 45, status: "em_atendimento", motivo: "Dor pélvica intensa" },
+  ];
+}
 
 export default function AgendaPage() {
-  const [consultas, setConsultas] = useState<Consulta[]>(MOCK_CONSULTAS);
+  const [consultas, setConsultas] = useState<Consulta[]>(() => mockConsultasHoje());
   const [consultaDia, setConsultaDia] = useState<Consulta | null>(null);
 
   const hoje = new Date();
@@ -53,7 +30,7 @@ export default function AgendaPage() {
           <span className="text-slate-600">|</span>
           <h1 className="text-white font-semibold">📅 Agenda GO</h1>
         </div>
-        <div className="text-slate-400 text-xs">
+        <div className="text-slate-400 text-xs" suppressHydrationWarning>
           {hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}
         </div>
       </nav>
@@ -86,7 +63,7 @@ export default function AgendaPage() {
           {/* Lista do dia */}
           <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
-              <h3 className="text-white font-medium text-sm">
+              <h3 className="text-white font-medium text-sm" suppressHydrationWarning>
                 Hoje — {hoje.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
               </h3>
               <span className="text-xs text-slate-400">{consultasHoje.length} consultas</span>

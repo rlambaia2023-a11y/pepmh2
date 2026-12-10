@@ -125,7 +125,7 @@ export function AgendaCalendario({
             className="text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-700 transition-colors text-lg">
             ‹
           </button>
-          <span className="text-white font-medium text-sm">
+          <span className="text-white font-medium text-sm" suppressHydrationWarning>
             {inicio.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" })} –{" "}
             {dias[6].toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })}
           </span>
@@ -162,7 +162,7 @@ export function AgendaCalendario({
                 className={`text-center py-2 border-b border-slate-700 cursor-pointer hover:bg-slate-700/40 transition-colors`}
                 onClick={() => abrirNovaConsulta(dia)}
               >
-                <div className="text-xs text-slate-500 uppercase">
+                <div className="text-xs text-slate-500 uppercase" suppressHydrationWarning>
                   {dia.toLocaleDateString("pt-BR", { weekday: "short" })}
                 </div>
                 <div className={`text-sm font-semibold mt-0.5 ${

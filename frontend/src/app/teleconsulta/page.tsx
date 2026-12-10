@@ -21,28 +21,16 @@ const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
   cancelada:        { label: "Cancelada",          cor: "text-red-400" },
 };
 
-// Mock de sessões para demonstração
-const MOCK_SESSOES: Sessao[] = [
-  {
-    id: "tc-1",
-    paciente: "Ana Paula Souza",
-    agendada_para: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T09:00"),
-    status: "agendada",
-    link_token: "abc123demo",
-    provider: "jitsi",
-  },
-  {
-    id: "tc-2",
-    paciente: "Carla Mendes",
-    agendada_para: new Date().toISOString().replace(/T\d{2}:\d{2}/, "T10:30"),
-    status: "paciente_aguarda",
-    link_token: "def456demo",
-    provider: "jitsi",
-  },
-];
+function mockSessoesHoje(): Sessao[] {
+  const d = new Date().toISOString().slice(0, 10);
+  return [
+    { id: "tc-1", paciente: "Ana Paula Souza", agendada_para: `${d}T09:00:00`, status: "agendada",        link_token: "abc123demo", provider: "jitsi" },
+    { id: "tc-2", paciente: "Carla Mendes",    agendada_para: `${d}T10:30:00`, status: "paciente_aguarda", link_token: "def456demo", provider: "jitsi" },
+  ];
+}
 
 export default function TeleconsultaPage() {
-  const [sessoes, setSessoes] = useState<Sessao[]>(MOCK_SESSOES);
+  const [sessoes, setSessoes] = useState<Sessao[]>(() => mockSessoesHoje());
   const [criando, setCriando] = useState(false);
   const [novoPaciente, setNovoPaciente] = useState("");
   const [novaData, setNovaData] = useState(() => {
