@@ -70,7 +70,7 @@ CREATE TABLE consultas (
   data_hora       TIMESTAMPTZ NOT NULL,
   duracao_min     INT NOT NULL DEFAULT 30,
   data_hora_fim   TIMESTAMPTZ GENERATED ALWAYS AS
-    (data_hora + (duracao_min || ' minutes')::INTERVAL) STORED,
+    (data_hora + make_interval(mins => duracao_min)) STORED,
 
   status          consulta_status DEFAULT 'agendada',
   origem          consulta_origem DEFAULT 'medico',
