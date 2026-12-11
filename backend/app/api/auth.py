@@ -139,13 +139,21 @@ async def login(req: LoginReq):
         raise HTTPException(status_code=503, detail="Banco indisponível")
 
     row = await pool.fetchrow(
-        "SELECT id, nome, email, role, senha_hash, ativo FROM usuarios WHERE email = $1",
+        "SELECT id, nome, email, role, senha_hash, ativo, cadastro_status FROM usuarios WHERE email = $1",
         req.email.lower().strip(),
     )
-    if not row or not row["ativo"]:
+    if not row:
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
     if not pwd_ctx.verify(req.senha, row["senha_hash"]):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+    if not row["ativo"]:
+        status = row.get("cadastro_status", "pendente")
+        if status == "pendente":
+            raise HTTPException(
+                status_code=403,
+                detail="Seu cadastro está aguardando aprovação do administrador. Você receberá um e-mail quando for aprovado.",
+            )
+        raise HTTPException(status_code=403, detail="Acesso negado. Entre em contato com o administrador.")
 
     return _build_response(dict(row))
 
