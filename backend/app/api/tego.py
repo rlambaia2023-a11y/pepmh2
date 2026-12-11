@@ -27,8 +27,47 @@ router = APIRouter()
 
 class GerarQuestaoReq(BaseModel):
     area_id: int
-    topico: str
+    topico: Optional[str] = None
     dificuldade: str = "medio"
+
+
+def _parsear_questao(texto: str) -> dict:
+    """Parseia resposta da IA no formato TEGO para campos estruturados."""
+    import re
+    linhas = texto.split("\n")
+    result: dict = {"enunciado": "", "alternativas": {}, "gabarito": "", "explicacao": ""}
+
+    secao = None
+    buf: list[str] = []
+
+    def fechar():
+        conteudo = "\n".join(buf).strip()
+        if secao == "ENUNCIADO":
+            result["enunciado"] = conteudo
+        elif secao == "EXPLICACAO":
+            result["explicacao"] = conteudo
+        buf.clear()
+
+    for linha in linhas:
+        s = linha.strip()
+        if s.startswith("ENUNCIADO:"):
+            fechar(); secao = "ENUNCIADO"
+            rest = s[len("ENUNCIADO:"):].strip()
+            if rest: buf.append(rest)
+        elif s.startswith("EXPLICAÇÃO:") or s.startswith("EXPLICACAO:"):
+            fechar(); secao = "EXPLICACAO"
+        elif re.match(r"^GABARITO:\s*([A-E])", s):
+            result["gabarito"] = re.match(r"^GABARITO:\s*([A-E])", s).group(1)
+        elif re.match(r"^([A-E])\)", s):
+            letra = s[0]
+            result["alternativas"][letra] = s[3:].strip()
+        elif s.startswith("PALAVRAS-CHAVE:"):
+            fechar(); secao = None
+        else:
+            if secao: buf.append(linha)
+
+    fechar()
+    return result
 
 
 @router.post("/gerar-questao")
@@ -36,9 +75,39 @@ async def gerar_questao(req: GerarQuestaoReq):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, f"area_id inválido. Use 1-12.")
-    prompt = prompt_gerar_questao(area, req.topico, req.dificuldade)
+    topico = req.topico or area
+    prompt = prompt_gerar_questao(area, topico, req.dificuldade)
     questao, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
-    return {"questao": questao, "area": area, "fonte": fonte}
+
+    # Persiste questão no banco se disponível
+    questao_id = None
+    pool = await get_pool()
+    if pool:
+        try:
+            p = _parsear_questao(questao)
+            alts = p["alternativas"]
+            if p["enunciado"] and p["gabarito"] and alts.get("A") and alts.get("B") and alts.get("C") and alts.get("D"):
+                row = await pool.fetchrow(
+                    """
+                    INSERT INTO tego_questoes
+                      (area_id, topico, dificuldade,
+                       enunciado, alternativa_a, alternativa_b, alternativa_c,
+                       alternativa_d, alternativa_e, gabarito, explicacao)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                    RETURNING id
+                    """,
+                    req.area_id, topico, req.dificuldade,
+                    p["enunciado"],
+                    alts.get("A", ""), alts.get("B", ""), alts.get("C", ""),
+                    alts.get("D", ""), alts.get("E"),
+                    p["gabarito"], p["explicacao"] or "-",
+                )
+                questao_id = str(row["id"])
+        except Exception as exc:
+            logger.warning("Questão TEGO não persistida: %s", exc)
+
+    return {"questao": questao, "area": area, "fonte": fonte,
+            **({"questao_id": questao_id} if questao_id else {})}
 
 
 # ── LISTAR ÁREAS ──────────────────────────────────────────────────────────────

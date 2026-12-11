@@ -124,7 +124,7 @@ export function TegoSimulador() {
 
           <button
             onClick={gerarQuestao}
-            disabled={loading || !topico.trim()}
+            disabled={loading}
             className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white py-2.5 rounded-lg font-medium text-sm transition-colors"
           >
             {loading ? "⏳ Gerando com Gemini..." : "✨ Gerar Questão"}
