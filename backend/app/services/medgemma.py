@@ -1,26 +1,39 @@
 """
-Serviço MedGemma 2 — modo tri: Ollama (offline) → Vertex AI (cloud) → Claude API (fallback).
-Ordem de tentativa: Ollama → Vertex AI → Claude. Se nenhum disponível, retorna aviso estruturado.
+Serviço Gemma 2 — ordem: Google AI (Gemma 2 cloud) → Ollama (local) → Claude API (fallback).
+Sem instalação local necessária: Google AI Studio basta para uso em celulares.
 """
 import httpx
 import os
 import logging
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
+GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemma-2-27b-it")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "medgemma2")
-VERTEX_ENDPOINT = os.getenv("VERTEX_ENDPOINT", "")
-VERTEX_TOKEN = os.getenv("VERTEX_TOKEN", "")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma2")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
 
 _MSG_UNAVAILABLE = (
-    "⚠️ Serviço de IA não disponível neste ambiente. "
-    "Configure OLLAMA_URL (Ollama local), VERTEX_ENDPOINT+VERTEX_TOKEN (Vertex AI) "
-    "ou ANTHROPIC_API_KEY (Claude) para ativar análises clínicas com IA."
+    "⚠️ Serviço de IA não disponível. "
+    "Configure GOOGLE_API_KEY (Google AI Studio) no Railway para ativar o Gemma 2."
 )
+
+
+async def _gemini_generate(prompt: str, system: str) -> str:
+    """Google AI Studio — suporta gemma-2-27b-it, gemma-2-9b-it, gemini-2.0-flash etc."""
+    if not GOOGLE_API_KEY:
+        raise RuntimeError("GOOGLE_API_KEY não configurado.")
+    import google.generativeai as genai
+    genai.configure(api_key=GOOGLE_API_KEY)
+    model = genai.GenerativeModel(
+        model_name=GEMMA_MODEL,
+        system_instruction=system,
+        generation_config={"temperature": 0.2, "max_output_tokens": 1024},
+    )
+    resp = await model.generate_content_async(prompt)
+    return resp.text
 
 
 async def _ollama_generate(prompt: str, system: str) -> str:
@@ -39,19 +52,6 @@ async def _ollama_generate(prompt: str, system: str) -> str:
         return resp.json()["response"]
 
 
-async def _vertex_generate(prompt: str, system: str) -> str:
-    if not VERTEX_ENDPOINT or not VERTEX_TOKEN:
-        raise RuntimeError("Vertex AI não configurado.")
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(
-            VERTEX_ENDPOINT,
-            headers={"Authorization": f"Bearer {VERTEX_TOKEN}"},
-            json={"instances": [{"content": f"{system}\n\n{prompt}"}]},
-        )
-        resp.raise_for_status()
-        return resp.json()["predictions"][0]["content"]
-
-
 async def _claude_generate(prompt: str, system: str) -> str:
     if not ANTHROPIC_API_KEY:
         raise RuntimeError("ANTHROPIC_API_KEY não configurado.")
@@ -68,29 +68,28 @@ async def _claude_generate(prompt: str, system: str) -> str:
 
 async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
     """
-    Retorna (texto_resposta, fonte) onde fonte é 'ollama', 'vertex', 'claude' ou 'unavailable'.
+    Retorna (texto_resposta, fonte) onde fonte é 'gemini', 'ollama', 'claude' ou 'unavailable'.
     Nunca lança exceção — faz fallback gracioso para mensagem estruturada.
     """
-    # 1. Tenta Ollama (uso local com MedGemma 2)
+    # 1. Google AI Studio — Gemma 2 cloud (funciona em celular, sem instalação)
+    try:
+        texto = await _gemini_generate(prompt, system)
+        return texto, "gemini"
+    except Exception as e:
+        logger.warning("Gemini/Gemma 2 indisponível: %s", e)
+
+    # 2. Ollama local (fallback para uso offline em desktop)
     try:
         texto = await _ollama_generate(prompt, system)
         return texto, "ollama"
     except Exception:
         pass
 
-    # 2. Tenta Vertex AI
-    try:
-        texto = await _vertex_generate(prompt, system)
-        return texto, "vertex"
-    except Exception:
-        pass
-
-    # 3. Tenta Claude API como fallback cloud
+    # 3. Claude API como último fallback
     try:
         texto = await _claude_generate(prompt, system)
         return texto, "claude"
     except Exception as e:
         logger.error("Claude fallback falhou: %s", e)
 
-    # 4. Nenhum backend disponível — retorna aviso em vez de 500
     return _MSG_UNAVAILABLE, "unavailable"
