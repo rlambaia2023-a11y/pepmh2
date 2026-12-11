@@ -1,5 +1,5 @@
 """
-Serviço Gemini — ordem: Google AI Studio (Gemini 2.0 Flash) → Claude API (fallback).
+Serviço Gemini — ordem: Google AI Studio (Gemini 3.5 Flash Lite) → Claude API (fallback).
 Sem instalação local necessária: Google AI Studio basta para uso em celulares.
 """
 import httpx
@@ -22,7 +22,7 @@ _MSG_UNAVAILABLE = (
 
 
 async def _gemini_generate(prompt: str, system: str) -> str:
-    """Google AI Studio — usa google.genai (SDK v1, substitui google.generativeai deprecado)."""
+    """Google AI Studio — usa google.genai SDK (substitui google.generativeai deprecado)."""
     if not GOOGLE_API_KEY:
         raise RuntimeError("GOOGLE_API_KEY não configurado.")
     from google import genai
@@ -85,7 +85,7 @@ async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
         texto = await _gemini_generate(prompt, system)
         return texto, "gemini"
     except Exception as e:
-        logger.warning("Gemini/Gemma 2 indisponível: %s", e)
+        logger.warning("Gemini indisponível: %s", e)
 
     # 2. Ollama local (fallback para uso offline em desktop)
     try:
