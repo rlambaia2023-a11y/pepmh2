@@ -4,7 +4,10 @@ Ordem de tentativa: Ollama → Vertex AI → Claude. Se nenhum disponível, reto
 """
 import httpx
 import os
+import logging
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "medgemma2")
@@ -86,8 +89,8 @@ async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
     try:
         texto = await _claude_generate(prompt, system)
         return texto, "claude"
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error("Claude fallback falhou: %s", e)
 
     # 4. Nenhum backend disponível — retorna aviso em vez de 500
     return _MSG_UNAVAILABLE, "unavailable"
