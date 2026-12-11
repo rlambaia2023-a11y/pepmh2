@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Greeting from "@/components/Greeting";
 
 /* SVG icon helper */
 function Ic({ children, size = 22, cls = "" }: {
@@ -45,12 +46,7 @@ export default function Home() {
   return (
     <>
       {/* ── Saudação ── */}
-      <div className="greeting" suppressHydrationWarning>
-        <h2 suppressHydrationWarning>Olá, Dra.</h2>
-        <p className="greeting-sub" suppressHydrationWarning>
-          MH Cuidar / MH CUIDAR+ · Ginecologia &amp; Obstetrícia
-        </p>
-      </div>
+      <Greeting />
 
       {/* ── Ações rápidas (6 cards iguais ao original) ── */}
       <div className="dash-actions">
