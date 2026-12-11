@@ -29,7 +29,7 @@ export default function TegoPage() {
             <span className="text-3xl">🎓</span>
             <div>
               <h1 className="text-xl font-bold text-white">TEGO — Preparação FEBRASGO</h1>
-              <p className="text-slate-400 text-xs">IA adaptativa · MedGemma 2 · SM-2</p>
+              <p className="text-slate-400 text-xs">IA adaptativa · Gemini 2.0 Flash · SM-2</p>
             </div>
           </div>
           <div className="text-right">

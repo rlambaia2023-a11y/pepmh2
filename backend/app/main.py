@@ -15,7 +15,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="PEPMH2 API",
-    description="Backend especializado GO com MedGemma 2",
+    description="Backend especializado GO com Gemini 2.0 Flash",
     version="1.0.0",
     lifespan=lifespan,
 )

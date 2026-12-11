@@ -84,7 +84,7 @@ CREATE TABLE prontuarios (
   cid_confirmado  TEXT,
 
   -- Metadados IA
-  ia_modelo       TEXT DEFAULT 'medgemma2',
+  ia_modelo       TEXT DEFAULT 'gemini',
   ia_tokens       INT,
 
   created_at      TIMESTAMPTZ DEFAULT NOW()

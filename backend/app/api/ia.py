@@ -19,7 +19,7 @@ class SoapRequest(BaseModel):
 
 class SoapResponse(BaseModel):
     soap: str
-    fonte: str  # ollama | vertex
+    fonte: str  # gemini | claude
 
 
 @router.post("/soap", response_model=SoapResponse)

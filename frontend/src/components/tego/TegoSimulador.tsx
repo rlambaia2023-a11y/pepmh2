@@ -127,7 +127,7 @@ export function TegoSimulador() {
             disabled={loading || !topico.trim()}
             className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white py-2.5 rounded-lg font-medium text-sm transition-colors"
           >
-            {loading ? "⏳ Gerando com MedGemma 2..." : "✨ Gerar Questão"}
+            {loading ? "⏳ Gerando com Gemini..." : "✨ Gerar Questão"}
           </button>
         </div>
       )}
