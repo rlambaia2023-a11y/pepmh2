@@ -107,11 +107,16 @@ def _send_email_sync(to: str, subject: str, body: str) -> None:
         msg["Subject"] = subject
         msg["From"] = SMTP_USER
         msg["To"] = to
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as s:
-            s.ehlo()
-            s.starttls()
-            s.login(SMTP_USER, SMTP_PASS)
-            s.sendmail(SMTP_USER, [to], msg.as_string())
+        if SMTP_PORT == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30) as s:
+                s.login(SMTP_USER, SMTP_PASS)
+                s.sendmail(SMTP_USER, [to], msg.as_string())
+        else:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as s:
+                s.ehlo()
+                s.starttls()
+                s.login(SMTP_USER, SMTP_PASS)
+                s.sendmail(SMTP_USER, [to], msg.as_string())
         logger.info("E-mail enviado para %s: %s", to, subject)
     except Exception as exc:
         logger.error("Falha ao enviar e-mail: %s", exc)
