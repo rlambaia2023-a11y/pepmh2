@@ -1,6 +1,11 @@
+import json
 import logging
 import os
+import secrets
+import time
+import uuid
 from datetime import datetime, timedelta
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -9,6 +14,22 @@ from passlib.context import CryptContext
 from pydantic import BaseModel
 
 from app.services.db import get_pool
+
+# WebAuthn
+try:
+    import webauthn
+    from webauthn.helpers import bytes_to_base64url, base64url_to_bytes
+    from webauthn.helpers.structs import (
+        AuthenticatorSelectionCriteria,
+        AuthenticatorAttachment,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+        AttestationConveyancePreference,
+        PublicKeyCredentialDescriptor,
+    )
+    WEBAUTHN_OK = True
+except ImportError:
+    WEBAUTHN_OK = False
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -105,3 +126,191 @@ async def login_form(form: OAuth2PasswordRequestForm = Depends()):
 @router.get("/me")
 async def me(usuario=Depends(get_usuario_atual)):
     return usuario
+
+
+# ---------------------------------------------------------------------------
+# WebAuthn — Face ID / impressão digital
+# ---------------------------------------------------------------------------
+
+RP_ID     = os.getenv("WEBAUTHN_RP_ID", "pepmh2.vercel.app")
+RP_NAME   = os.getenv("WEBAUTHN_RP_NAME", "MENTORIA_TEGO")
+WA_ORIGIN = os.getenv("WEBAUTHN_ORIGIN", "https://pepmh2.vercel.app")
+WA_TTL    = 90  # segundos
+
+# Cache em memória de desafios pendentes: {chave: (challenge_bytes, expiry)}
+_wa_challenges: dict[str, tuple[bytes, float]] = {}
+
+
+def _store_challenge(key: str, challenge: bytes) -> None:
+    _wa_challenges[key] = (challenge, time.time() + WA_TTL)
+
+
+def _pop_challenge(key: str) -> Optional[bytes]:
+    entry = _wa_challenges.pop(key, None)
+    if not entry:
+        return None
+    challenge, expiry = entry
+    if time.time() > expiry:
+        return None
+    return challenge
+
+
+def _require_webauthn():
+    if not WEBAUTHN_OK:
+        raise HTTPException(status_code=501, detail="WebAuthn não disponível neste servidor")
+
+
+# --- Registro: gera opções ---------------------------------------------------
+
+@router.post("/webauthn/register-options")
+async def webauthn_register_options(usuario=Depends(get_usuario_atual)):
+    _require_webauthn()
+    user_id = str(usuario["id"])
+    options = webauthn.generate_registration_options(
+        rp_id=RP_ID,
+        rp_name=RP_NAME,
+        user_id=user_id.encode(),
+        user_name=usuario["email"],
+        user_display_name=usuario["nome"],
+        attestation=AttestationConveyancePreference.NONE,
+        authenticator_selection=AuthenticatorSelectionCriteria(
+            authenticator_attachment=AuthenticatorAttachment.PLATFORM,
+            resident_key=ResidentKeyRequirement.REQUIRED,
+            user_verification=UserVerificationRequirement.REQUIRED,
+        ),
+        timeout=60000,
+    )
+    _store_challenge(f"reg:{user_id}", options.challenge)
+    return json.loads(webauthn.options_to_json(options))
+
+
+# --- Registro: verifica e persiste -------------------------------------------
+
+@router.post("/webauthn/register")
+async def webauthn_register(body: dict, usuario=Depends(get_usuario_atual)):
+    _require_webauthn()
+    user_id = str(usuario["id"])
+    challenge = _pop_challenge(f"reg:{user_id}")
+    if not challenge:
+        raise HTTPException(status_code=400, detail="Desafio expirado — tente novamente")
+
+    try:
+        from webauthn.helpers.structs import RegistrationCredential
+        cred = RegistrationCredential.parse_raw(json.dumps(body))
+        verification = webauthn.verify_registration_response(
+            credential=cred,
+            expected_challenge=challenge,
+            expected_rp_id=RP_ID,
+            expected_origin=WA_ORIGIN,
+            require_user_verification=True,
+        )
+    except Exception as e:
+        logger.warning("WebAuthn register fail: %s", e)
+        raise HTTPException(status_code=400, detail="Verificação biométrica falhou")
+
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+
+    cred_id_b64 = bytes_to_base64url(verification.credential_id)
+    device_name = body.get("deviceName", "Dispositivo desconhecido")
+
+    await pool.execute(
+        """
+        INSERT INTO webauthn_credentials (usuario_id, credential_id, public_key, sign_count, device_name)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (credential_id) DO UPDATE
+          SET public_key = EXCLUDED.public_key,
+              sign_count = EXCLUDED.sign_count,
+              device_name = EXCLUDED.device_name
+        """,
+        user_id, cred_id_b64, verification.credential_public_key,
+        verification.sign_count, device_name,
+    )
+    return {"ok": True, "credentialId": cred_id_b64}
+
+
+# --- Autenticação: gera opções -----------------------------------------------
+
+@router.post("/webauthn/login-options")
+async def webauthn_login_options():
+    _require_webauthn()
+    options = webauthn.generate_authentication_options(
+        rp_id=RP_ID,
+        allow_credentials=[],  # discoverable — browser mostra lista de passkeys
+        user_verification=UserVerificationRequirement.REQUIRED,
+        timeout=60000,
+    )
+    # Chave = base64url do challenge para o cliente devolver
+    challenge_key = bytes_to_base64url(options.challenge)
+    _store_challenge(f"auth:{challenge_key}", options.challenge)
+    return json.loads(webauthn.options_to_json(options))
+
+
+# --- Autenticação: verifica e retorna JWT ------------------------------------
+
+@router.post("/webauthn/login")
+async def webauthn_login(body: dict):
+    _require_webauthn()
+    # Cliente devolve o challengeKey que recebeu nas opções
+    challenge_key = body.pop("challengeKey", None)
+    if not challenge_key:
+        raise HTTPException(status_code=400, detail="challengeKey ausente")
+
+    challenge = _pop_challenge(f"auth:{challenge_key}")
+    if not challenge:
+        raise HTTPException(status_code=400, detail="Desafio expirado — tente novamente")
+
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+
+    cred_id = body.get("id", "")
+    row = await pool.fetchrow(
+        """
+        SELECT wc.id, wc.public_key, wc.sign_count,
+               u.id as usuario_id, u.nome, u.email, u.role, u.ativo
+        FROM webauthn_credentials wc
+        JOIN usuarios u ON u.id = wc.usuario_id
+        WHERE wc.credential_id = $1 AND u.ativo = true
+        """,
+        cred_id,
+    )
+    if not row:
+        raise HTTPException(status_code=401, detail="Credencial biométrica não encontrada")
+
+    try:
+        from webauthn.helpers.structs import AuthenticationCredential
+        cred = AuthenticationCredential.parse_raw(json.dumps(body))
+        verification = webauthn.verify_authentication_response(
+            credential=cred,
+            expected_challenge=challenge,
+            expected_rp_id=RP_ID,
+            expected_origin=WA_ORIGIN,
+            credential_public_key=bytes(row["public_key"]),
+            credential_current_sign_count=row["sign_count"],
+            require_user_verification=True,
+        )
+    except Exception as e:
+        logger.warning("WebAuthn auth fail: %s", e)
+        raise HTTPException(status_code=401, detail="Verificação biométrica falhou")
+
+    # Atualiza sign_count
+    await pool.execute(
+        "UPDATE webauthn_credentials SET sign_count = $1 WHERE id = $2",
+        verification.new_sign_count, row["id"],
+    )
+
+    token = criar_token({
+        "sub": str(row["usuario_id"]),
+        "role": row["role"],
+        "nome": row["nome"],
+    })
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "id": str(row["usuario_id"]),
+        "nome": row["nome"],
+        "email": row["email"],
+        "role": row["role"],
+    }

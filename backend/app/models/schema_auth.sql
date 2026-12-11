@@ -52,3 +52,15 @@ CREATE TABLE IF NOT EXISTS banco_professor (
     notas_admin     TEXT,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Credenciais WebAuthn (Face ID / impressão digital)
+CREATE TABLE IF NOT EXISTS webauthn_credentials (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    usuario_id      UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    credential_id   TEXT NOT NULL UNIQUE,   -- base64url do credential.id
+    public_key      BYTEA NOT NULL,          -- chave pública CBOR (py_webauthn)
+    sign_count      BIGINT NOT NULL DEFAULT 0,
+    device_name     TEXT,                    -- ex.: "iPhone 15 — Face ID"
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_webauthn_usuario ON webauthn_credentials(usuario_id);

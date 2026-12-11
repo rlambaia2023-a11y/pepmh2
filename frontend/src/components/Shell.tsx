@@ -35,11 +35,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
+  // Fecha menu ao navegar (back/forward inclusive)
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem('mt_user');
       if (raw) setUser(JSON.parse(raw));
-    } catch { /* */ }
+      else setUser(null);
+    } catch { setUser(null); }
   }, [pathname]);
 
   function isActive(href: string, exact?: boolean) {
@@ -76,14 +80,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </Link>
         <span className="sp" />
         {user ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.25rem' }}>
             <span className="small hide-m" style={{ opacity: .8, fontWeight: 600 }}>
               {user.nome.split(' ')[0]}
             </span>
             <button
               onClick={logout}
               title="Sair"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', opacity: .75 }}
+              className="iconbtn"
+              aria-label="Sair"
             >
               <Icon name="logout" />
             </button>
