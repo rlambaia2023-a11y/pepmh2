@@ -1,9 +1,7 @@
-import email.mime.text
 import json
 import logging
 import os
 import secrets
-import smtplib
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -90,34 +88,34 @@ class RegisterReq(BaseModel):
 # Email — notificação de cadastro pendente
 # ---------------------------------------------------------------------------
 
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
-SMTP_PASS = os.getenv("SMTP_PASS", "")
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
+SMTP_USER = os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com")
 NOTIFY_EMAIL = os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
 
 
 def _send_email_sync(to: str, subject: str, body: str) -> None:
-    if not SMTP_USER or not SMTP_PASS:
-        logger.warning("SMTP não configurado — e-mail de notificação ignorado")
+    if not BREVO_API_KEY:
+        logger.warning("BREVO_API_KEY não configurado — e-mail ignorado")
         return
     try:
-        msg = email.mime.text.MIMEText(body, "html", "utf-8")
-        msg["Subject"] = subject
-        msg["From"] = SMTP_USER
-        msg["To"] = to
-        if SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30) as s:
-                s.login(SMTP_USER, SMTP_PASS)
-                s.sendmail(SMTP_USER, [to], msg.as_string())
+        import httpx
+        payload = {
+            "sender": {"name": "MENTORIA_TEGO", "email": SMTP_USER},
+            "to": [{"email": to}],
+            "subject": subject,
+            "htmlContent": body,
+        }
+        resp = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json"},
+            json=payload,
+            timeout=20,
+        )
+        if resp.status_code in (200, 201):
+            logger.info("E-mail enviado via Brevo API para %s: %s", to, subject)
         else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as s:
-                s.ehlo()
-                s.starttls()
-                s.login(SMTP_USER, SMTP_PASS)
-                s.sendmail(SMTP_USER, [to], msg.as_string())
-        logger.info("E-mail enviado para %s: %s", to, subject)
+            logger.error("Brevo API erro %s: %s", resp.status_code, resp.text[:200])
     except Exception as exc:
         logger.error("Falha ao enviar e-mail: %s", exc)
 
