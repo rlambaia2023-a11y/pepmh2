@@ -12,13 +12,9 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // Deixa passar rotas exatas públicas
+  // Deixa passar rotas exatas públicas — incluindo /login sem redirect
+  // (o próprio /login limpa o cookie via useEffect, não bloquear aqui)
   if (PUBLIC_EXACT.has(pathname)) {
-    // Se já tem cookie de auth e tenta ir para /login, redireciona para /
-    const auth = req.cookies.get("mt_auth2")?.value;
-    if (auth === "1") {
-      return NextResponse.redirect(new URL("/", req.url));
-    }
     return NextResponse.next();
   }
 
