@@ -4,12 +4,12 @@
 
 /* ===== PEPMH Design System ===== */
 :root {
-  --brand: #0b57b3;
-  --brand-600: #0a4a99;
-  --brand-50: #eaf2fc;
-  --brand-100: #d3e4f8;
-  --accent: #e8603c;
-  --accent-50: #fdeee9;
+  --brand: #c73b82;
+  --brand-600: #a8306c;
+  --brand-50: #fdf0f7;
+  --brand-100: #f9d6ea;
+  --accent: #7c3aed;
+  --accent-50: #ede9fe;
   --ink: #16202c;
   --ink-2: #4a5868;
   --ink-3: #7d8a99;
@@ -279,6 +279,71 @@ h3 { font-size: .98rem; font-weight: 700; }
 /* ===== KPI ===== */
 .kpi .v { font-size: 1.45rem; font-weight: 800; margin-top: 2px; }
 .kpi .l { font-size: .8rem; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.kpi-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+}
+.kpi-card.ok  { border-left-color: var(--ok); }
+.kpi-card.warn { border-left-color: var(--warn); }
+.kpi-card.accent { border-left-color: var(--accent); }
+
+/* ===== Quick actions ===== */
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+@media (min-width: 601px) { .actions { grid-template-columns: repeat(6, minmax(0,1fr)); } }
+
+.action-btn {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 14px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: var(--shadow);
+  transition: border-color .12s, background .12s;
+}
+.action-btn .icon { width: 24px; height: 24px; color: var(--brand); }
+.action-btn:hover { border-color: var(--brand-100); background: var(--brand-50); }
+
+/* ===== Dashboard sections ===== */
+.dash-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 760px) { .dash-grid { grid-template-columns: 1.4fr 1fr; } }
+
+.section-title {
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-title a { font-weight: 600; font-size: .8rem; color: var(--brand); }
+
+/* ===== Greeting ===== */
+.greeting h2 { font-size: 1.25rem; font-weight: 800; margin: 0; }
+.greeting .sub { font-size: .84rem; color: var(--ink-3); margin-top: 2px; }
 
 /* ===== Buttons ===== */
 .btn {
