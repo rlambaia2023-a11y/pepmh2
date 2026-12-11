@@ -91,6 +91,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
         <main className="view">
           {children}
+          <footer style={{
+            marginTop: '2rem',
+            padding: '1rem 0 1.5rem',
+            borderTop: '1px solid var(--border, #e8e8ee)',
+            textAlign: 'center',
+            fontSize: '.7rem',
+            color: 'var(--muted, #999)',
+            lineHeight: 1.8,
+          }}>
+            Ideia e Criação: HarrisonCosta@2026 ·{' '}
+            Estamos em evolução: críticas e dúvidas:{' '}
+            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>
+              mh.cuidarsaude@gmail.com
+            </a>
+          </footer>
         </main>
       </div>
     </div>
