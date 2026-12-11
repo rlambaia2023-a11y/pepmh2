@@ -1,5 +1,5 @@
 """
-Serviço Gemma 2 — ordem: Google AI (Gemma 2 cloud) → Ollama (local) → Claude API (fallback).
+Serviço Gemini — ordem: Google AI Studio (Gemini 2.0 Flash) → Claude API (fallback).
 Sem instalação local necessária: Google AI Studio basta para uso em celulares.
 """
 import httpx
@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
-GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-1.5-flash")
+GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-2.5-flash")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma2")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
@@ -17,23 +17,27 @@ CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 
 _MSG_UNAVAILABLE = (
     "⚠️ Serviço de IA não disponível. "
-    "Configure GOOGLE_API_KEY (Google AI Studio) no Railway para ativar o Gemma 2."
+    "Configure GOOGLE_API_KEY (Google AI Studio) no Railway para ativar análises clínicas com Gemini."
 )
 
 
 async def _gemini_generate(prompt: str, system: str) -> str:
-    """Google AI Studio — suporta gemma-2-27b-it, gemma-2-9b-it, gemini-2.0-flash etc."""
+    """Google AI Studio — usa google.genai (SDK v1, substitui google.generativeai deprecado)."""
     if not GOOGLE_API_KEY:
         raise RuntimeError("GOOGLE_API_KEY não configurado.")
-    import google.generativeai as genai
-    genai.configure(api_key=GOOGLE_API_KEY)
-    model = genai.GenerativeModel(
-        model_name=GEMMA_MODEL,
-        system_instruction=system,
-        generation_config={"temperature": 0.2, "max_output_tokens": 1024},
+    from google import genai
+    from google.genai import types
+    client = genai.Client(api_key=GOOGLE_API_KEY)
+    response = await client.aio.models.generate_content(
+        model=GEMMA_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.2,
+            max_output_tokens=1024,
+        ),
     )
-    resp = await model.generate_content_async(prompt)
-    return resp.text
+    return response.text
 
 
 async def _ollama_generate(prompt: str, system: str) -> str:
@@ -63,7 +67,11 @@ async def _claude_generate(prompt: str, system: str) -> str:
         system=system,
         messages=[{"role": "user", "content": prompt}],
     )
-    return msg.content[0].text
+    # Claude 5.5+ pode retornar ThinkingBlock antes do TextBlock — pega o primeiro texto
+    for block in msg.content:
+        if hasattr(block, "text") and getattr(block, "type", "") == "text":
+            return block.text
+    raise RuntimeError("Resposta Claude sem TextBlock.")
 
 
 async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
