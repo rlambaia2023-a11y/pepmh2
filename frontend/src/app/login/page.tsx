@@ -248,14 +248,14 @@ function LoginContent() {
       <div style={outer}>
         <div style={card}>
           <div style={{ textAlign: 'center', fontSize: '3rem', marginBottom: '.5rem' }}>🔐</div>
-          <h2 style={{ textAlign: 'center', margin: '0 0 .5rem', fontSize: '1.1rem', color: '#1e3a8a' }}>
+          <h2 style={{ textAlign: 'center', margin: '0 0 .5rem', fontSize: '1.1rem', color: '#8b1a5a' }}>
             Ativar Face ID / Biometria?
           </h2>
           <p style={{ fontSize: '.85rem', color: '#888', textAlign: 'center', margin: '0 0 1.5rem', lineHeight: 1.6 }}>
             Na próxima visita, entre com seu rosto ou impressão digital — sem digitar senha.
           </p>
           {erro && <div style={erroBox}>{erro}</div>}
-          <button onClick={handleRegisterBio} disabled={bioLoading} style={{ ...btn, background: '#1d4ed8', color: '#fff', marginBottom: '.75rem' }}>
+          <button onClick={handleRegisterBio} disabled={bioLoading} style={{ ...btn, background: '#c73b82', color: '#fff', marginBottom: '.75rem' }}>
             {bioLoading ? 'Registrando...' : '🔐 Sim, ativar agora'}
           </button>
           <button onClick={() => router.replace(nextRoute)} style={{ ...btn, background: '#f1f5f9', color: '#555' }}>
@@ -272,7 +272,7 @@ function LoginContent() {
       <div style={outer}>
         <div style={card}>
           <div style={{ textAlign: 'center', fontSize: '3rem', marginBottom: '.75rem' }}>✅</div>
-          <h2 style={{ textAlign: 'center', color: '#1e3a8a', margin: '0 0 .75rem', fontSize: '1.1rem' }}>
+          <h2 style={{ textAlign: 'center', color: '#8b1a5a', margin: '0 0 .75rem', fontSize: '1.1rem' }}>
             Cadastro recebido!
           </h2>
           <p style={{ textAlign: 'center', color: '#555', fontSize: '.9rem', lineHeight: 1.6, margin: '0 0 1rem' }}>
@@ -282,7 +282,7 @@ function LoginContent() {
             O administrador irá analisar sua solicitação e você receberá um e-mail de confirmação.
           </p>
           <button onClick={() => { setCSucesso(''); switchTab('entrar'); }}
-            style={{ ...btn, background: '#1d4ed8', color: '#fff' }}>
+            style={{ ...btn, background: '#c73b82', color: '#fff' }}>
             Ir para o login
           </button>
         </div>
@@ -295,7 +295,7 @@ function LoginContent() {
       <div style={card}>
         {/* Logo */}
         <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: '#1d4ed8', borderRadius: '12px', marginBottom: '.6rem' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: '#c73b82', borderRadius: '12px', marginBottom: '.6rem' }}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="white" opacity="0.3"/>
               <path d="M12 3C7.03 3 3 7.03 3 12s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm1 13h-2v-6h2v6zm0-8h-2V6h2v2z" fill="white"/>
@@ -315,7 +315,7 @@ function LoginContent() {
               flex: 1, padding: '.55rem', border: 'none', borderRadius: '8px', cursor: 'pointer',
               fontWeight: 600, fontSize: '.88rem', transition: 'all .2s',
               background: tab === 'entrar' ? '#fff' : 'transparent',
-              color: tab === 'entrar' ? '#1e3a8a' : '#64748b',
+              color: tab === 'entrar' ? '#8b1a5a' : '#64748b',
               boxShadow: tab === 'entrar' ? '0 1px 4px rgba(0,0,0,.1)' : 'none',
             }}
           >
@@ -327,7 +327,7 @@ function LoginContent() {
               flex: 1, padding: '.55rem', border: 'none', borderRadius: '8px', cursor: 'pointer',
               fontWeight: 600, fontSize: '.88rem', transition: 'all .2s',
               background: tab === 'cadastro' ? '#fff' : 'transparent',
-              color: tab === 'cadastro' ? '#1e3a8a' : '#64748b',
+              color: tab === 'cadastro' ? '#8b1a5a' : '#64748b',
               boxShadow: tab === 'cadastro' ? '0 1px 4px rgba(0,0,0,.1)' : 'none',
             }}
           >
@@ -342,7 +342,7 @@ function LoginContent() {
               <label style={lbl}>E-mail</label>
               <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
                 placeholder="seu@email.com" autoComplete="email" style={inp}
-                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onFocus={e => (e.target.style.borderColor = '#c73b82')}
                 onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
             </div>
             <div style={{ marginBottom: '.5rem' }}>
@@ -353,7 +353,7 @@ function LoginContent() {
                   required value={senha} onChange={e => setSenha(e.target.value)}
                   placeholder="••••••••" autoComplete="current-password"
                   style={{ ...inp, paddingRight: '2.8rem' }}
-                  onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                  onFocus={e => (e.target.style.borderColor = '#c73b82')}
                   onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
                 <button type="button" onClick={() => setShowSenha(v => !v)}
                   style={{ position: 'absolute', right: '.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '0', lineHeight: 1 }}>
@@ -363,7 +363,7 @@ function LoginContent() {
             </div>
 
             <div style={{ textAlign: 'right', marginBottom: '1.5rem' }}>
-              <span style={{ fontSize: '.8rem', color: '#1d4ed8', cursor: 'pointer', fontWeight: 500 }}
+              <span style={{ fontSize: '.8rem', color: '#c73b82', cursor: 'pointer', fontWeight: 500 }}
                 onClick={() => setErro('Função em breve. Contate o administrador.')}>
                 Esqueci minha senha
               </span>
@@ -372,7 +372,7 @@ function LoginContent() {
             {erro && <div style={erroBox}>{erro}</div>}
 
             <button type="submit" disabled={loading}
-              style={{ ...btn, background: loading ? '#93c5fd' : '#1d4ed8', color: '#fff', marginBottom: '1rem' }}>
+              style={{ ...btn, background: loading ? '#d9a0bc' : '#c73b82', color: '#fff', marginBottom: '1rem' }}>
               {loading ? 'Autenticando...' : 'Entrar'}
             </button>
 
@@ -393,14 +393,14 @@ function LoginContent() {
               <label style={lbl}>Nome completo</label>
               <input type="text" required value={cNome} onChange={e => setCNome(e.target.value)}
                 placeholder="Dra. Maria Silva" autoComplete="name" style={inp}
-                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onFocus={e => (e.target.style.borderColor = '#c73b82')}
                 onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
             </div>
             <div style={{ marginBottom: '.85rem' }}>
               <label style={lbl}>E-mail</label>
               <input type="email" required value={cEmail} onChange={e => setCEmail(e.target.value)}
                 placeholder="seu@email.com" autoComplete="email" style={inp}
-                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onFocus={e => (e.target.style.borderColor = '#c73b82')}
                 onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
             </div>
             <div style={{ marginBottom: '.85rem' }}>
@@ -417,7 +417,7 @@ function LoginContent() {
                 <input type={showCSenha ? 'text' : 'password'} required value={cSenha} onChange={e => setCSenha(e.target.value)}
                   placeholder="Mínimo 6 caracteres" autoComplete="new-password"
                   style={{ ...inp, paddingRight: '2.8rem' }}
-                  onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                  onFocus={e => (e.target.style.borderColor = '#c73b82')}
                   onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
                 <button type="button" onClick={() => setShowCSenha(v => !v)}
                   style={{ position: 'absolute', right: '.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '0', lineHeight: 1 }}>
@@ -429,12 +429,12 @@ function LoginContent() {
               <label style={lbl}>Confirmar senha</label>
               <input type="password" required value={cConfirmar} onChange={e => setCConfirmar(e.target.value)}
                 placeholder="Repita a senha" autoComplete="new-password" style={inp}
-                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onFocus={e => (e.target.style.borderColor = '#c73b82')}
                 onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
             </div>
             {cErro && <div style={erroBox}>{cErro}</div>}
             <button type="submit" disabled={cLoading}
-              style={{ ...btn, background: cLoading ? '#93c5fd' : '#1d4ed8', color: '#fff' }}>
+              style={{ ...btn, background: cLoading ? '#d9a0bc' : '#c73b82', color: '#fff' }}>
               {cLoading ? 'Enviando...' : 'Solicitar cadastro'}
             </button>
             <p style={{ textAlign: 'center', marginTop: '.75rem', fontSize: '.73rem', color: '#94a3b8', lineHeight: 1.5 }}>
@@ -450,7 +450,7 @@ function LoginContent() {
 // ─── Page wrapper com Suspense ────────────────────────────────────────────
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#1e3a8a 0%,#1e40af 100%)' }} />}>
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)' }} />}>
       <LoginContent />
     </Suspense>
   );
@@ -459,7 +459,7 @@ export default function LoginPage() {
 // ─── Estilos ──────────────────────────────────────────────────────────────
 const outer: React.CSSProperties = {
   minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  background: 'linear-gradient(145deg,#1e3a8a 0%,#1e40af 60%,#2563eb 100%)', padding: '1rem',
+  background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)', padding: '1rem',
 };
 const card: React.CSSProperties = {
   background: '#fff', borderRadius: '1.25rem', padding: '2rem 1.75rem',
