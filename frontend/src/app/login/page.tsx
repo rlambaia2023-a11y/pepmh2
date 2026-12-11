@@ -1,6 +1,5 @@
 'use client';
-export const dynamic = 'force-dynamic';
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 // ─── Cookie helpers ───────────────────────────────────────────────────────
@@ -142,7 +141,7 @@ async function registerBiometric(token: string): Promise<{ ok: boolean; credenti
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
   const nextRoute = params.get('next') || '/';
@@ -316,6 +315,15 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+// ─── Page wrapper com Suspense (exigido pelo useSearchParams no App Router) ──
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)' }} />}>
+      <LoginContent />
+    </Suspense>
   );
 }
 
