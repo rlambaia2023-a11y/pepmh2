@@ -37,7 +37,6 @@ async function loginWithBiometric(): Promise<{ ok: boolean; data?: Record<string
     if (!optRes.ok) return { ok: false, error: 'Servidor indisponível' };
     const opts = await optRes.json();
     const challengeKey: string = opts.challenge;
-
     const credential = await navigator.credentials.get({
       publicKey: {
         challenge: b64urlToBuf(opts.challenge),
@@ -50,7 +49,6 @@ async function loginWithBiometric(): Promise<{ ok: boolean; data?: Record<string
         timeout: 60000,
       },
     }) as PublicKeyCredential | null;
-
     if (!credential) return { ok: false, error: 'Cancelado pelo usuário' };
     const assertionRes = credential.response as AuthenticatorAssertionResponse;
     const payload = {
@@ -78,7 +76,6 @@ async function loginWithBiometric(): Promise<{ ok: boolean; data?: Record<string
   }
 }
 
-// ─── Registrar biometria após login com senha ─────────────────────────────
 async function registerBiometric(token: string): Promise<{ ok: boolean; credentialId?: string; error?: string }> {
   try {
     const optRes = await fetch('/api/auth/webauthn/register-options', {
@@ -86,16 +83,11 @@ async function registerBiometric(token: string): Promise<{ ok: boolean; credenti
     });
     if (!optRes.ok) return { ok: false, error: 'Servidor indisponível' };
     const opts = await optRes.json();
-
     const credential = await navigator.credentials.create({
       publicKey: {
         challenge: b64urlToBuf(opts.challenge),
         rp: { name: opts.rp.name, id: opts.rp.id },
-        user: {
-          id: b64urlToBuf(opts.user.id),
-          name: opts.user.name,
-          displayName: opts.user.displayName,
-        },
+        user: { id: b64urlToBuf(opts.user.id), name: opts.user.name, displayName: opts.user.displayName },
         pubKeyCredParams: opts.pubKeyCredParams,
         authenticatorSelection: {
           authenticatorAttachment: 'platform' as AuthenticatorAttachment,
@@ -105,7 +97,6 @@ async function registerBiometric(token: string): Promise<{ ok: boolean; credenti
         timeout: 60000,
       },
     }) as PublicKeyCredential | null;
-
     if (!credential) return { ok: false, error: 'Cancelado' };
     const attRes = credential.response as AuthenticatorAttestationResponse;
     const ua = navigator.userAgent;
@@ -114,7 +105,6 @@ async function registerBiometric(token: string): Promise<{ ok: boolean; credenti
       : ua.includes('Mac') ? 'Mac — Touch ID'
       : ua.includes('Android') ? 'Android — Biometria'
       : 'Dispositivo desconhecido';
-
     const payload = {
       id: credential.id,
       rawId: bufToB64url(credential.rawId),
@@ -145,9 +135,14 @@ function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
   const nextRoute = params.get('next') || '/';
+  const tabParam = params.get('tab');
 
+  const [tab, setTab] = useState<'entrar' | 'cadastro'>(tabParam === 'cadastro' ? 'cadastro' : 'entrar');
+
+  // Login state
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [showSenha, setShowSenha] = useState(false);
   const [loading, setLoading] = useState(false);
   const [bioLoading, setBioLoading] = useState(false);
   const [erro, setErro] = useState('');
@@ -155,6 +150,17 @@ function LoginContent() {
   const [pendingToken, setPendingToken] = useState('');
   const [hasCred, setHasCred] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
+
+  // Cadastro state
+  const [cNome, setCNome] = useState('');
+  const [cEmail, setCEmail] = useState('');
+  const [cSenha, setCSenha] = useState('');
+  const [cConfirmar, setCConfirmar] = useState('');
+  const [cRole, setCRole] = useState('aluno');
+  const [cLoading, setCLoading] = useState(false);
+  const [cErro, setCErro] = useState('');
+  const [cSucesso, setCSucesso] = useState('');
+  const [showCSenha, setShowCSenha] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('mt_token');
@@ -165,8 +171,13 @@ function LoginContent() {
     setHasCred(supported && hasLocalCredential());
   }, []);
 
+  function switchTab(t: 'entrar' | 'cadastro') {
+    setTab(t);
+    setErro(''); setCErro('');
+  }
+
   // ── Login com senha ──────────────────────────────────────────────────────
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true); setErro('');
     try {
@@ -176,11 +187,9 @@ function LoginContent() {
       });
       const data = await res.json();
       if (!res.ok) { setErro(data.detail || 'Email ou senha incorretos'); return; }
-
       localStorage.setItem('mt_token', data.access_token);
       localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
       setAuthCookie();
-
       if (bioAvailable && !hasLocalCredential()) {
         setPendingToken(data.access_token);
         setOfferBio(true);
@@ -209,11 +218,28 @@ function LoginContent() {
     setBioLoading(true); setErro('');
     const result = await registerBiometric(pendingToken);
     setBioLoading(false);
-    if (result.credentialId) {
-      localStorage.setItem('mt_webauthn_cred', result.credentialId);
-    }
-    if (!result.ok) setErro(result.error || 'Não foi possível cadastrar');
+    if (result.credentialId) localStorage.setItem('mt_webauthn_cred', result.credentialId);
     router.replace(nextRoute);
+  }
+
+  // ── Cadastro ─────────────────────────────────────────────────────────────
+  async function handleCadastro(e: React.FormEvent) {
+    e.preventDefault();
+    setCErro(''); setCSucesso('');
+    if (cSenha.length < 6) { setCErro('A senha deve ter pelo menos 6 caracteres.'); return; }
+    if (cSenha !== cConfirmar) { setCErro('As senhas não coincidem.'); return; }
+    setCLoading(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: cNome, email: cEmail, senha: cSenha, role: cRole }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setCErro(data.detail || 'Erro ao cadastrar.'); return; }
+      setCSucesso(data.message || 'Cadastro enviado! Aguarde a aprovação.');
+    } catch { setCErro('Erro de conexão. Tente novamente.'); }
+    finally { setCLoading(false); }
   }
 
   // ── Tela de oferta biométrica ─────────────────────────────────────────────
@@ -221,18 +247,18 @@ function LoginContent() {
     return (
       <div style={outer}>
         <div style={card}>
-          <div style={{ textAlign: 'center', fontSize: '3.5rem', marginBottom: '.5rem' }}>🔐</div>
-          <h2 style={{ textAlign: 'center', margin: '0 0 .5rem', fontSize: '1.1rem', color: '#1a1a2e' }}>
+          <div style={{ textAlign: 'center', fontSize: '3rem', marginBottom: '.5rem' }}>🔐</div>
+          <h2 style={{ textAlign: 'center', margin: '0 0 .5rem', fontSize: '1.1rem', color: '#1e3a8a' }}>
             Ativar Face ID / Biometria?
           </h2>
           <p style={{ fontSize: '.85rem', color: '#888', textAlign: 'center', margin: '0 0 1.5rem', lineHeight: 1.6 }}>
             Na próxima visita, entre com seu rosto ou impressão digital — sem digitar senha.
           </p>
-          {erro && <div style={erroBox}>⚠️ {erro}</div>}
-          <button onClick={handleRegisterBio} disabled={bioLoading} style={{ ...btn, background: '#c73b82', color: '#fff', marginBottom: '.75rem' }}>
-            {bioLoading ? '⏳ Registrando...' : '🔐 Sim, ativar agora'}
+          {erro && <div style={erroBox}>{erro}</div>}
+          <button onClick={handleRegisterBio} disabled={bioLoading} style={{ ...btn, background: '#1d4ed8', color: '#fff', marginBottom: '.75rem' }}>
+            {bioLoading ? 'Registrando...' : '🔐 Sim, ativar agora'}
           </button>
-          <button onClick={() => router.replace(nextRoute)} style={{ ...btn, background: '#f4f6f9', color: '#555' }}>
+          <button onClick={() => router.replace(nextRoute)} style={{ ...btn, background: '#f1f5f9', color: '#555' }}>
             Talvez depois
           </button>
         </div>
@@ -240,88 +266,191 @@ function LoginContent() {
     );
   }
 
-  // ── Tela principal ───────────────────────────────────────────────────────
+  // ── Sucesso no cadastro ──────────────────────────────────────────────────
+  if (cSucesso) {
+    return (
+      <div style={outer}>
+        <div style={card}>
+          <div style={{ textAlign: 'center', fontSize: '3rem', marginBottom: '.75rem' }}>✅</div>
+          <h2 style={{ textAlign: 'center', color: '#1e3a8a', margin: '0 0 .75rem', fontSize: '1.1rem' }}>
+            Cadastro recebido!
+          </h2>
+          <p style={{ textAlign: 'center', color: '#555', fontSize: '.9rem', lineHeight: 1.6, margin: '0 0 1rem' }}>
+            {cSucesso}
+          </p>
+          <p style={{ textAlign: 'center', fontSize: '.82rem', color: '#999', margin: '0 0 1.5rem' }}>
+            O administrador irá analisar sua solicitação e você receberá um e-mail de confirmação.
+          </p>
+          <button onClick={() => { setCSucesso(''); switchTab('entrar'); }}
+            style={{ ...btn, background: '#1d4ed8', color: '#fff' }}>
+            Ir para o login
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={outer}>
       <div style={card}>
         {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem', background: '#c73b82', color: '#fff', borderRadius: '.75rem', padding: '.5rem 1rem', marginBottom: '.75rem' }}>
-            <span style={{ fontWeight: 800, fontSize: '1rem' }}>GO</span>
+        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: '#1d4ed8', borderRadius: '12px', marginBottom: '.6rem' }}>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="white" opacity="0.3"/>
+              <path d="M12 3C7.03 3 3 7.03 3 12s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm1 13h-2v-6h2v6zm0-8h-2V6h2v2z" fill="white"/>
+            </svg>
           </div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1a1a2e', margin: '0 0 .2rem' }}>MENTORIA_TEGO</h1>
-          <p style={{ fontSize: '.8rem', color: '#888', margin: 0 }}>Preparação FEBRASGO · Ginecologia &amp; Obstetrícia</p>
-        </div>
-
-        {/* Face ID — só mostra se tem credencial registrada neste dispositivo */}
-        {bioAvailable && hasCred && (
-          <>
-            <button onClick={handleBiometric} disabled={bioLoading}
-              style={{ ...btn, background: '#1a1a2e', color: '#fff', marginBottom: '1.25rem', fontSize: '1rem' }}>
-              {bioLoading ? '⏳ Verificando...' : '🔐 Entrar com Face ID / Biometria'}
-            </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginBottom: '1.25rem' }}>
-              <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
-              <span style={{ fontSize: '.75rem', color: '#bbb' }}>ou com senha</span>
-              <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
-            </div>
-          </>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '1rem' }}>
-            <label style={lbl}>E-mail</label>
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
-              placeholder="seu@email.com" autoComplete="email" style={inp}
-              onFocus={e => (e.target.style.borderColor = '#c73b82')}
-              onBlur={e => (e.target.style.borderColor = '#d5dce5')} />
-          </div>
-          <div style={{ marginBottom: '1.5rem' }}>
-            <label style={lbl}>Senha</label>
-            <input type="password" required value={senha} onChange={e => setSenha(e.target.value)}
-              placeholder="••••••••" autoComplete="current-password" style={inp}
-              onFocus={e => (e.target.style.borderColor = '#c73b82')}
-              onBlur={e => (e.target.style.borderColor = '#d5dce5')} />
-          </div>
-
-          {erro && <div style={erroBox}>⚠️ {erro}</div>}
-
-          <button type="submit" disabled={loading}
-            style={{ ...btn, background: loading ? '#d9a0bc' : '#c73b82', color: '#fff' }}>
-            {loading ? '⏳ Autenticando...' : '→ Entrar'}
-          </button>
-        </form>
-
-        {bioAvailable && !hasCred && (
-          <p style={{ textAlign: 'center', marginTop: '1rem', fontSize: '.73rem', color: '#bbb' }}>
-            Após entrar, você pode ativar acesso por Face ID / Biometria
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e293b', margin: '0 0 .2rem' }}>MENTORIA_TEGO</h1>
+          <p style={{ fontSize: '.78rem', color: '#94a3b8', margin: 0 }}>
+            Preparação FEBRASGO · Ginecologia &amp; Obstetrícia
           </p>
-        )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', margin: '1.25rem 0 .75rem' }}>
-          <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
-          <span style={{ fontSize: '.75rem', color: '#bbb' }}>ou</span>
-          <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
         </div>
 
-        <button
-          onClick={() => { if (typeof window !== 'undefined') window.location.href = '/register'; }}
-          style={{ ...btn, background: '#f4f6f9', color: '#c73b82', border: '1.5px solid #e8c0d8', marginBottom: '.5rem' }}
-        >
-          + Solicitar cadastro
-        </button>
+        {/* Tabs */}
+        <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '10px', padding: '4px', marginBottom: '1.5rem' }}>
+          <button
+            onClick={() => switchTab('entrar')}
+            style={{
+              flex: 1, padding: '.55rem', border: 'none', borderRadius: '8px', cursor: 'pointer',
+              fontWeight: 600, fontSize: '.88rem', transition: 'all .2s',
+              background: tab === 'entrar' ? '#fff' : 'transparent',
+              color: tab === 'entrar' ? '#1e3a8a' : '#64748b',
+              boxShadow: tab === 'entrar' ? '0 1px 4px rgba(0,0,0,.1)' : 'none',
+            }}
+          >
+            Entrar
+          </button>
+          <button
+            onClick={() => switchTab('cadastro')}
+            style={{
+              flex: 1, padding: '.55rem', border: 'none', borderRadius: '8px', cursor: 'pointer',
+              fontWeight: 600, fontSize: '.88rem', transition: 'all .2s',
+              background: tab === 'cadastro' ? '#fff' : 'transparent',
+              color: tab === 'cadastro' ? '#1e3a8a' : '#64748b',
+              boxShadow: tab === 'cadastro' ? '0 1px 4px rgba(0,0,0,.1)' : 'none',
+            }}
+          >
+            Criar conta
+          </button>
+        </div>
 
-        <p style={{ textAlign: 'center', marginTop: '.5rem', fontSize: '.72rem', color: '#ccc' }}>
-          Acesso exclusivo para membros cadastrados
-        </p>
+        {/* ── Tab: Entrar ── */}
+        {tab === 'entrar' && (
+          <form onSubmit={handleLogin}>
+            <div style={{ marginBottom: '1rem' }}>
+              <label style={lbl}>E-mail</label>
+              <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
+                placeholder="seu@email.com" autoComplete="email" style={inp}
+                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+            </div>
+            <div style={{ marginBottom: '.5rem' }}>
+              <label style={lbl}>Senha</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showSenha ? 'text' : 'password'}
+                  required value={senha} onChange={e => setSenha(e.target.value)}
+                  placeholder="••••••••" autoComplete="current-password"
+                  style={{ ...inp, paddingRight: '2.8rem' }}
+                  onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                  onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+                <button type="button" onClick={() => setShowSenha(v => !v)}
+                  style={{ position: 'absolute', right: '.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '0', lineHeight: 1 }}>
+                  {showSenha ? '🙈' : '👁'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ textAlign: 'right', marginBottom: '1.5rem' }}>
+              <span style={{ fontSize: '.8rem', color: '#1d4ed8', cursor: 'pointer', fontWeight: 500 }}
+                onClick={() => setErro('Função em breve. Contate o administrador.')}>
+                Esqueci minha senha
+              </span>
+            </div>
+
+            {erro && <div style={erroBox}>{erro}</div>}
+
+            <button type="submit" disabled={loading}
+              style={{ ...btn, background: loading ? '#93c5fd' : '#1d4ed8', color: '#fff', marginBottom: '1rem' }}>
+              {loading ? 'Autenticando...' : 'Entrar'}
+            </button>
+
+            <button type="button" onClick={handleBiometric} disabled={bioLoading}
+              style={{ ...btn, background: '#fff', color: '#374151', border: '1.5px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '.5rem' }}>
+              🔒 {bioLoading ? 'Verificando...' : 'Entrar com Face ID ou digital'}
+            </button>
+            <p style={{ textAlign: 'center', marginTop: '.5rem', fontSize: '.72rem', color: '#94a3b8', lineHeight: 1.5 }}>
+              Só funciona depois de ativar em Meus dados (ou Configurações). A senha continua valendo.
+            </p>
+          </form>
+        )}
+
+        {/* ── Tab: Criar conta ── */}
+        {tab === 'cadastro' && (
+          <form onSubmit={handleCadastro}>
+            <div style={{ marginBottom: '.85rem' }}>
+              <label style={lbl}>Nome completo</label>
+              <input type="text" required value={cNome} onChange={e => setCNome(e.target.value)}
+                placeholder="Dra. Maria Silva" autoComplete="name" style={inp}
+                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+            </div>
+            <div style={{ marginBottom: '.85rem' }}>
+              <label style={lbl}>E-mail</label>
+              <input type="email" required value={cEmail} onChange={e => setCEmail(e.target.value)}
+                placeholder="seu@email.com" autoComplete="email" style={inp}
+                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+            </div>
+            <div style={{ marginBottom: '.85rem' }}>
+              <label style={lbl}>Perfil</label>
+              <select value={cRole} onChange={e => setCRole(e.target.value)} style={{ ...inp, cursor: 'pointer', appearance: 'auto' }}>
+                <option value="aluno">Aluno / Residente</option>
+                <option value="professor">Professor</option>
+                <option value="mentor">Mentor</option>
+              </select>
+            </div>
+            <div style={{ marginBottom: '.85rem' }}>
+              <label style={lbl}>Senha</label>
+              <div style={{ position: 'relative' }}>
+                <input type={showCSenha ? 'text' : 'password'} required value={cSenha} onChange={e => setCSenha(e.target.value)}
+                  placeholder="Mínimo 6 caracteres" autoComplete="new-password"
+                  style={{ ...inp, paddingRight: '2.8rem' }}
+                  onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                  onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+                <button type="button" onClick={() => setShowCSenha(v => !v)}
+                  style={{ position: 'absolute', right: '.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '0', lineHeight: 1 }}>
+                  {showCSenha ? '🙈' : '👁'}
+                </button>
+              </div>
+            </div>
+            <div style={{ marginBottom: '1.25rem' }}>
+              <label style={lbl}>Confirmar senha</label>
+              <input type="password" required value={cConfirmar} onChange={e => setCConfirmar(e.target.value)}
+                placeholder="Repita a senha" autoComplete="new-password" style={inp}
+                onFocus={e => (e.target.style.borderColor = '#1d4ed8')}
+                onBlur={e => (e.target.style.borderColor = '#e2e8f0')} />
+            </div>
+            {cErro && <div style={erroBox}>{cErro}</div>}
+            <button type="submit" disabled={cLoading}
+              style={{ ...btn, background: cLoading ? '#93c5fd' : '#1d4ed8', color: '#fff' }}>
+              {cLoading ? 'Enviando...' : 'Solicitar cadastro'}
+            </button>
+            <p style={{ textAlign: 'center', marginTop: '.75rem', fontSize: '.73rem', color: '#94a3b8', lineHeight: 1.5 }}>
+              Sua solicitação será analisada pelo administrador.
+            </p>
+          </form>
+        )}
       </div>
     </div>
   );
 }
 
-// ─── Page wrapper com Suspense (exigido pelo useSearchParams no App Router) ──
+// ─── Page wrapper com Suspense ────────────────────────────────────────────
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)' }} />}>
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#1e3a8a 0%,#1e40af 100%)' }} />}>
       <LoginContent />
     </Suspense>
   );
@@ -330,23 +459,26 @@ export default function LoginPage() {
 // ─── Estilos ──────────────────────────────────────────────────────────────
 const outer: React.CSSProperties = {
   minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)', padding: '1rem',
+  background: 'linear-gradient(145deg,#1e3a8a 0%,#1e40af 60%,#2563eb 100%)', padding: '1rem',
 };
 const card: React.CSSProperties = {
-  background: '#fff', borderRadius: '1.25rem', padding: '2.5rem 2rem',
-  width: '100%', maxWidth: '400px', boxShadow: '0 20px 60px rgba(0,0,0,.18)',
+  background: '#fff', borderRadius: '1.25rem', padding: '2rem 1.75rem',
+  width: '100%', maxWidth: '400px', boxShadow: '0 24px 64px rgba(0,0,0,.22)',
 };
-const lbl: React.CSSProperties = { fontSize: '.8rem', fontWeight: 600, color: '#444', display: 'block', marginBottom: '.4rem' };
+const lbl: React.CSSProperties = {
+  fontSize: '.78rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: '.35rem',
+};
 const inp: React.CSSProperties = {
-  width: '100%', padding: '.75rem 1rem', border: '1.5px solid #d5dce5',
+  width: '100%', padding: '.72rem 1rem', border: '1.5px solid #e2e8f0',
   borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none',
+  background: '#f8fafc', transition: 'border-color .15s',
 };
 const btn: React.CSSProperties = {
-  width: '100%', padding: '.85rem', border: 'none', borderRadius: '.6rem',
-  fontSize: '.95rem', fontWeight: 700, cursor: 'pointer', display: 'block', textAlign: 'center',
-  touchAction: 'manipulation',
+  width: '100%', padding: '.82rem', border: 'none', borderRadius: '.6rem',
+  fontSize: '.92rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center',
+  justifyContent: 'center', textAlign: 'center', touchAction: 'manipulation', boxSizing: 'border-box',
 };
 const erroBox: React.CSSProperties = {
-  background: '#fff0f3', border: '1px solid #fca5a5', borderRadius: '.5rem',
-  padding: '.6rem .9rem', marginBottom: '1rem', fontSize: '.82rem', color: '#c0392b',
+  background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '.5rem',
+  padding: '.6rem .9rem', marginBottom: '1rem', fontSize: '.82rem', color: '#dc2626',
 };
