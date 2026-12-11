@@ -1,13 +1,34 @@
 'use client';
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+
+function setAuthCookie() {
+  // Cookie lido pelo middleware (server-side) — sinaliza sessão ativa
+  document.cookie = 'mt_auth=1; path=/; max-age=86400; SameSite=Strict';
+}
+
+function clearAuthCookie() {
+  document.cookie = 'mt_auth=; path=/; max-age=0; SameSite=Strict';
+}
 
 export default function LoginPage() {
   const router = useRouter();
+  const params = useSearchParams();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
+
+  // Se já tem cookie válido com token no localStorage, redireciona direto
+  useEffect(() => {
+    const token = localStorage.getItem('mt_token');
+    if (token) {
+      setAuthCookie();           // garante que o cookie existe
+      router.replace(params.get('next') || '/');
+    } else {
+      clearAuthCookie();         // limpa cookie órfão se token não existe
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,10 +41,22 @@ export default function LoginPage() {
         body: JSON.stringify({ email, senha }),
       });
       const data = await res.json();
-      if (!res.ok) { setErro(data.detail || 'Erro ao autenticar'); return; }
+      if (!res.ok) {
+        setErro(data.detail || 'Email ou senha incorretos');
+        return;
+      }
+
+      // 1. Persiste no localStorage (usado pelas chamadas de API)
       localStorage.setItem('mt_token', data.access_token);
-      localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
-      router.push('/');
+      localStorage.setItem('mt_user', JSON.stringify({
+        id: data.id, nome: data.nome, email: data.email, role: data.role,
+      }));
+
+      // 2. Grava cookie que o middleware verifica no servidor
+      setAuthCookie();
+
+      // 3. Redireciona para a rota original ou home
+      router.replace(params.get('next') || '/');
     } catch {
       setErro('Erro de conexão. Tente novamente.');
     } finally {
@@ -40,7 +73,7 @@ export default function LoginPage() {
       <div style={{
         background: '#fff', borderRadius: '1.25rem', padding: '2.5rem 2rem',
         width: '100%', maxWidth: '400px',
-        boxShadow: '0 20px 60px rgba(0,0,0,.15)',
+        boxShadow: '0 20px 60px rgba(0,0,0,.18)',
       }}>
         {/* Logo */}
         <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
@@ -66,11 +99,11 @@ export default function LoginPage() {
             </label>
             <input
               type="email" required value={email} onChange={e => setEmail(e.target.value)}
-              placeholder="seu@email.com"
+              placeholder="seu@email.com" autoComplete="email"
               style={{
                 width: '100%', padding: '.75rem 1rem', border: '1.5px solid #e0e0e8',
                 borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box',
-                outline: 'none', transition: 'border .2s',
+                outline: 'none',
               }}
               onFocus={e => (e.target.style.borderColor = '#c73b82')}
               onBlur={e => (e.target.style.borderColor = '#e0e0e8')}
@@ -83,11 +116,11 @@ export default function LoginPage() {
             </label>
             <input
               type="password" required value={senha} onChange={e => setSenha(e.target.value)}
-              placeholder="••••••••"
+              placeholder="••••••••" autoComplete="current-password"
               style={{
                 width: '100%', padding: '.75rem 1rem', border: '1.5px solid #e0e0e8',
                 borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box',
-                outline: 'none', transition: 'border .2s',
+                outline: 'none',
               }}
               onFocus={e => (e.target.style.borderColor = '#c73b82')}
               onBlur={e => (e.target.style.borderColor = '#e0e0e8')}
@@ -106,12 +139,13 @@ export default function LoginPage() {
           <button
             type="submit" disabled={loading}
             style={{
-              width: '100%', padding: '.85rem', background: loading ? '#d9a0bc' : '#c73b82',
+              width: '100%', padding: '.85rem',
+              background: loading ? '#d9a0bc' : '#c73b82',
               color: '#fff', border: 'none', borderRadius: '.6rem', fontSize: '.95rem',
-              fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', transition: 'background .2s',
+              fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer',
             }}
           >
-            {loading ? '⏳ Entrando...' : '→ Entrar'}
+            {loading ? '⏳ Autenticando...' : '→ Entrar'}
           </button>
         </form>
 

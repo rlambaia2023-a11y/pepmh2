@@ -50,6 +50,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   function logout() {
     localStorage.removeItem('mt_token');
     localStorage.removeItem('mt_user');
+    // Apaga o cookie que o middleware verifica — força redirect para /login
+    document.cookie = 'mt_auth=; path=/; max-age=0; SameSite=Strict';
     setUser(null);
     router.push('/login');
   }
