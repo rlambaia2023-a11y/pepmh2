@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 // Rotas que nunca precisam de auth
 const PUBLIC_EXACT = new Set(["/login", "/register"]);
-const PUBLIC_PREFIX = ["/_next/", "/api/", "/icons/", "/favicon", "/manifest"];
+const PUBLIC_PREFIX = ["/_next/", "/api/", "/icons/", "/favicon", "/manifest", "/sw.js", "/icon", "/apple-icon"];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
