@@ -329,6 +329,71 @@ h3 { font-size: .98rem; font-weight: 700; }
 }
 @media (min-width: 760px) { .dash-grid { grid-template-columns: 1.4fr 1fr; } }
 
+/* dash-actions: alias for .actions (6 quick buttons) */
+.dash-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+@media (min-width: 601px) { .dash-actions { grid-template-columns: repeat(6, minmax(0,1fr)); } }
+
+/* dash-mid: linha do meio — próximo paciente (largo) + KPI 2×2 */
+.dash-mid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+  margin-bottom: 14px;
+}
+@media (min-width: 760px) { .dash-mid { grid-template-columns: 1.5fr 1fr; } }
+
+/* dash-next: card do próximo paciente */
+.dash-next-empty {
+  padding: 28px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* kpi-grid: grade 2×2 dos KPIs */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-content: start;
+}
+
+/* kpi-card com borda lateral */
+.kpi-label {
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.kpi-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* dash-bot: linha inferior — agenda + retornos */
+.dash-bot {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 760px) { .dash-bot { grid-template-columns: 1fr 1fr; } }
+
+.dash-empty-msg {
+  padding: 20px 0;
+  color: var(--ink-3);
+  font-size: .88rem;
+  text-align: center;
+}
+
 .section-title {
   font-size: .88rem;
   font-weight: 700;
@@ -342,8 +407,10 @@ h3 { font-size: .98rem; font-weight: 700; }
 .section-title a { font-weight: 600; font-size: .8rem; color: var(--brand); }
 
 /* ===== Greeting ===== */
+.greeting { margin-bottom: 18px; }
 .greeting h2 { font-size: 1.25rem; font-weight: 800; margin: 0; }
-.greeting .sub { font-size: .84rem; color: var(--ink-3); margin-top: 2px; }
+.greeting .sub,
+.greeting-sub { font-size: .84rem; color: var(--ink-3); margin-top: 2px; }
 
 /* ===== Buttons ===== */
 .btn {
