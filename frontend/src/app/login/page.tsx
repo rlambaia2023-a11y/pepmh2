@@ -5,10 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 // ─── Cookie helpers ───────────────────────────────────────────────────────
 function setAuthCookie() {
   // Session cookie — sem max-age, some ao fechar o browser
-  document.cookie = 'mt_auth=1; path=/; SameSite=Strict';
+  document.cookie = 'mt_auth2=1; path=/; SameSite=Strict';
 }
 function clearAuthCookie() {
-  document.cookie = 'mt_auth=; path=/; max-age=0; SameSite=Strict';
+  document.cookie = 'mt_auth2=; path=/; max-age=0; SameSite=Strict';
 }
 
 // ─── WebAuthn helpers ─────────────────────────────────────────────────────

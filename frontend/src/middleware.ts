@@ -15,7 +15,7 @@ export function middleware(req: NextRequest) {
   // Deixa passar rotas exatas públicas
   if (PUBLIC_EXACT.has(pathname)) {
     // Se já tem cookie de auth e tenta ir para /login, redireciona para /
-    const auth = req.cookies.get("mt_auth")?.value;
+    const auth = req.cookies.get("mt_auth2")?.value;
     if (auth === "1") {
       return NextResponse.redirect(new URL("/", req.url));
     }
@@ -23,7 +23,7 @@ export function middleware(req: NextRequest) {
   }
 
   // Para qualquer outra rota: exige cookie de autenticação
-  const auth = req.cookies.get("mt_auth")?.value;
+  const auth = req.cookies.get("mt_auth2")?.value;
   if (auth !== "1") {
     const loginUrl = new URL("/login", req.url);
     // Preserva a rota original para redirecionar após login
