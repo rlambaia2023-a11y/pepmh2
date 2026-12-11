@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
 CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios(email);
 CREATE INDEX IF NOT EXISTS idx_usuarios_role  ON usuarios(role);
 
+-- Coluna de status de cadastro (idempotente)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS cadastro_status TEXT NOT NULL DEFAULT 'aprovado';
+
 -- Salas de mentoria (referência para histórico)
 CREATE TABLE IF NOT EXISTS salas_mentoria (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

@@ -1,7 +1,9 @@
+import email.mime.text
 import json
 import logging
 import os
 import secrets
+import smtplib
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -76,6 +78,45 @@ class LoginReq(BaseModel):
     senha: str
 
 
+class RegisterReq(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    role: str = "aluno"
+    especialidade: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Email — notificação de cadastro pendente
+# ---------------------------------------------------------------------------
+
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASS = os.getenv("SMTP_PASS", "")
+NOTIFY_EMAIL = os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
+
+
+def _send_email_sync(to: str, subject: str, body: str) -> None:
+    if not SMTP_USER or not SMTP_PASS:
+        logger.warning("SMTP não configurado — e-mail de notificação ignorado")
+        return
+    try:
+        msg = email.mime.text.MIMEText(body, "html", "utf-8")
+        msg["Subject"] = subject
+        msg["From"] = SMTP_USER
+        msg["To"] = to
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as s:
+            s.ehlo()
+            s.starttls()
+            s.login(SMTP_USER, SMTP_PASS)
+            s.sendmail(SMTP_USER, [to], msg.as_string())
+        logger.info("E-mail enviado para %s: %s", to, subject)
+    except Exception as exc:
+        logger.error("Falha ao enviar e-mail: %s", exc)
+
+
 def _build_response(row: dict) -> dict:
     token = criar_token({"sub": str(row["id"]), "role": row["role"], "nome": row["nome"]})
     return {
@@ -104,6 +145,53 @@ async def login(req: LoginReq):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
 
     return _build_response(dict(row))
+
+
+@router.post("/register")
+async def register(req: RegisterReq):
+    """Cadastro público — cria usuário com ativo=false, pendente de aprovação."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+
+    email_norm = req.email.lower().strip()
+    existe = await pool.fetchval("SELECT id FROM usuarios WHERE email = $1", email_norm)
+    if existe:
+        raise HTTPException(status_code=409, detail="E-mail já cadastrado")
+
+    if req.role not in ("aluno", "professor", "mentor"):
+        raise HTTPException(status_code=400, detail="Perfil inválido")
+
+    h = pwd_ctx.hash(req.senha)
+    await pool.execute(
+        """INSERT INTO usuarios (nome, email, senha_hash, role, ativo, cadastro_status)
+           VALUES ($1, $2, $3, $4, false, 'pendente')""",
+        req.nome.strip(), email_norm, h, req.role,
+    )
+
+    # Notifica master por e-mail (não bloqueia a resposta)
+    import threading
+    papel = {"aluno": "Aluno", "professor": "Professor", "mentor": "Mentor"}.get(req.role, req.role)
+    corpo = f"""
+    <h2>🔔 Novo cadastro aguardando aprovação — MENTORIA_TEGO</h2>
+    <p><b>Nome:</b> {req.nome}</p>
+    <p><b>E-mail:</b> {email_norm}</p>
+    <p><b>Perfil solicitado:</b> {papel}</p>
+    <p>
+      <a href="{FRONTEND_URL}/admin/usuarios?filtro=pendente"
+         style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">
+        ✅ Aprovar no painel admin
+      </a>
+    </p>
+    <hr><small>MENTORIA_TEGO · Preparação FEBRASGO</small>
+    """
+    threading.Thread(
+        target=_send_email_sync,
+        args=(NOTIFY_EMAIL, f"[MENTORIA_TEGO] Novo cadastro: {req.nome}", corpo),
+        daemon=True,
+    ).start()
+
+    return {"ok": True, "message": "Cadastro recebido! Aguarde a aprovação do administrador."}
 
 
 @router.post("/token")

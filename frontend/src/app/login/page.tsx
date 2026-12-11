@@ -297,7 +297,20 @@ export default function LoginPage() {
             Após entrar, você pode ativar acesso por Face ID / Biometria
           </p>
         )}
-        <p style={{ textAlign: 'center', marginTop: '.75rem', fontSize: '.72rem', color: '#ccc' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', margin: '1.25rem 0 .75rem' }}>
+          <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
+          <span style={{ fontSize: '.75rem', color: '#bbb' }}>ou</span>
+          <div style={{ flex: 1, height: '1px', background: '#e8e8ee' }} />
+        </div>
+
+        <button
+          onClick={() => { if (typeof window !== 'undefined') window.location.href = '/register'; }}
+          style={{ ...btn, background: '#f4f6f9', color: '#c73b82', border: '1.5px solid #e8c0d8', marginBottom: '.5rem' }}
+        >
+          + Solicitar cadastro
+        </button>
+
+        <p style={{ textAlign: 'center', marginTop: '.5rem', fontSize: '.72rem', color: '#ccc' }}>
           Acesso exclusivo para membros cadastrados
         </p>
       </div>

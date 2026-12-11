@@ -49,14 +49,51 @@ class AtualizarUsuarioReq(BaseModel):
 # ── Admin: listar todos ──────────────────────────────────────────────────────
 
 @router.get("/usuarios")
-async def listar_usuarios(admin=Depends(require_admin)):
+async def listar_usuarios(filtro: Optional[str] = None, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
-    rows = await pool.fetch(
-        "SELECT id, nome, email, role, ativo, bio, created_at FROM usuarios ORDER BY role, nome"
-    )
+    if filtro == "pendente":
+        rows = await pool.fetch(
+            "SELECT id, nome, email, role, ativo, cadastro_status, bio, created_at FROM usuarios WHERE cadastro_status='pendente' ORDER BY created_at DESC"
+        )
+    else:
+        rows = await pool.fetch(
+            "SELECT id, nome, email, role, ativo, cadastro_status, bio, created_at FROM usuarios ORDER BY role, nome"
+        )
     return [dict(r) for r in rows]
+
+
+@router.post("/usuarios/{user_id}/aprovar")
+async def aprovar_usuario(user_id: str, admin=Depends(require_admin)):
+    """Aprova um cadastro pendente — ativa o usuário."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    row = await pool.fetchrow("SELECT id, nome, email FROM usuarios WHERE id=$1", user_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    await pool.execute(
+        "UPDATE usuarios SET ativo=true, cadastro_status='aprovado', updated_at=NOW() WHERE id=$1",
+        user_id,
+    )
+    return {"ok": True, "message": f"Usuário {row['nome']} aprovado."}
+
+
+@router.post("/usuarios/{user_id}/rejeitar")
+async def rejeitar_usuario(user_id: str, admin=Depends(require_admin)):
+    """Rejeita (e desativa) um cadastro pendente."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    row = await pool.fetchrow("SELECT id, nome FROM usuarios WHERE id=$1", user_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    await pool.execute(
+        "UPDATE usuarios SET ativo=false, cadastro_status='rejeitado', updated_at=NOW() WHERE id=$1",
+        user_id,
+    )
+    return {"ok": True, "message": f"Cadastro de {row['nome']} rejeitado."}
 
 
 @router.get("/usuarios/{user_id}")
