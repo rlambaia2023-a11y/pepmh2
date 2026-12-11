@@ -1,67 +1,115 @@
 'use client';
-import React, { useState } from 'react';
-import { usePathname } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-const NAV = [
+const NAV_BASE = [
   { href: '/', label: 'Início', icon: 'home', exact: true },
   { href: '/prontuario', label: 'Prontuário + IA', icon: 'file' },
   { href: '/pre-natal', label: 'Pré-natal', icon: 'heart' },
   { href: '/tego', label: 'Prep. TEGO', icon: 'book' },
+  { href: '/mentoria', label: 'Mentoria', icon: 'video' },
   { href: '/agenda', label: 'Agenda GO', icon: 'cal' },
-  { href: '/teleconsulta', label: 'Teleconsulta', icon: 'video' },
+  { href: '/teleconsulta', label: 'Teleconsulta', icon: 'phone' },
 ];
 
 function Icon({ name }: { name: string }) {
   const icons: Record<string, React.JSX.Element> = {
-    home: <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></>,
-    file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>,
+    home:  <><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></>,
+    file:  <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>,
     heart: <><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></>,
-    book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>,
-    cal: <><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
+    book:  <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>,
     video: <><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></>,
-    menu: <><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></>,
+    cal:   <><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
+    phone: <><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.9a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.94-1.06a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></>,
+    menu:  <><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></>,
+    admin: <><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/><path d="M18 11l2 2 4-4"/></>,
+    logout:<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>,
   };
-
-  return (
-    <svg viewBox="0 0 24 24" className="icon" aria-hidden="true">
-      {icons[name]}
-    </svg>
-  );
+  return <svg viewBox="0 0 24 24" className="icon" aria-hidden="true">{icons[name]}</svg>;
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [user, setUser] = useState<{ nome: string; role: string } | null>(null);
   const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('mt_user');
+      if (raw) setUser(JSON.parse(raw));
+    } catch { /* */ }
+  }, [pathname]);
 
   function isActive(href: string, exact?: boolean) {
     if (exact) return pathname === href;
     return pathname === href || pathname.startsWith(href + '/');
   }
 
+  function logout() {
+    localStorage.removeItem('mt_token');
+    localStorage.removeItem('mt_user');
+    setUser(null);
+    router.push('/login');
+  }
+
+  // Oculta shell na tela de login (layout limpo)
+  if (pathname === '/login') return <>{children}</>;
+
+  const nav = [
+    ...NAV_BASE,
+    ...(user?.role === 'admin' ? [{ href: '/admin', label: 'Admin', icon: 'admin', exact: false }] : []),
+  ];
+
   return (
     <div className={menuOpen ? 'menu-open' : ''}>
       <header className="topbar">
-        <button
-          className="iconbtn only-m"
-          onClick={() => setMenuOpen(v => !v)}
-          aria-label="Menu"
-        >
+        <button className="iconbtn only-m" onClick={() => setMenuOpen(v => !v)} aria-label="Menu">
           <Icon name="menu" />
         </button>
         <Link href="/" className="logo">
           <span className="mark">GO</span>
-          PEPMH2
+          MENTORIA_TEGO
         </Link>
         <span className="sp" />
-        <span className="small hide-m" style={{ opacity: .75, fontWeight: 500 }}>
-          Ginecologia &amp; Obstetrícia
-        </span>
+        {user ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+            <span className="small hide-m" style={{ opacity: .8, fontWeight: 600 }}>
+              {user.nome.split(' ')[0]}
+            </span>
+            <button
+              onClick={logout}
+              title="Sair"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', opacity: .75 }}
+            >
+              <Icon name="logout" />
+            </button>
+          </div>
+        ) : (
+          <span className="small hide-m" style={{ opacity: .75, fontWeight: 500 }}>
+            Ginecologia &amp; Obstetrícia
+          </span>
+        )}
       </header>
 
       <div className="shell">
         <nav className="side">
-          {NAV.map(item => (
+          {/* Usuário logado */}
+          {user && (
+            <div style={{
+              padding: '8px 12px 10px', borderBottom: '1px solid var(--border, #e8e8ee)', marginBottom: '4px',
+            }}>
+              <div style={{ fontSize: '.7rem', color: 'var(--muted, #888)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px' }}>
+                {user.role === 'admin' ? '👑 Admin' : user.role === 'professor' ? '🎓 Professor' : user.role === 'mentor' ? '🏅 Mentor' : '📚 Aluno'}
+              </div>
+              <div style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--fg, #1a1a2e)', marginTop: '.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user.nome}
+              </div>
+            </div>
+          )}
+
+          {nav.map(item => (
             <Link
               key={item.href}
               href={item.href}
@@ -73,6 +121,27 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
 
+          {/* Login / Logout */}
+          {!user ? (
+            <Link href="/login" className={isActive('/login') ? 'active' : ''} onClick={() => setMenuOpen(false)}>
+              <Icon name="logout" />
+              <span>Entrar</span>
+            </Link>
+          ) : (
+            <button
+              onClick={() => { setMenuOpen(false); logout(); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '.5rem',
+                width: '100%', background: 'none', border: 'none', cursor: 'pointer',
+                padding: '10px 12px', color: 'var(--muted, #888)', fontSize: '.85rem',
+                textAlign: 'left', borderRadius: '8px',
+              }}
+            >
+              <Icon name="logout" />
+              <span>Sair</span>
+            </button>
+          )}
+
           <div className="sep" />
           <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.7 }}>
             Ideia e Criação: HarrisonCosta@2026<br />
@@ -82,23 +151,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {menuOpen && (
-          <button
-            className="scrim"
-            onClick={() => setMenuOpen(false)}
-            aria-label="Fechar menu"
-          />
+          <button className="scrim" onClick={() => setMenuOpen(false)} aria-label="Fechar menu" />
         )}
 
         <main className="view">
           {children}
           <footer style={{
-            marginTop: '2rem',
-            padding: '1rem 0 1.5rem',
+            marginTop: '2rem', padding: '1rem 0 1.5rem',
             borderTop: '1px solid var(--border, #e8e8ee)',
-            textAlign: 'center',
-            fontSize: '.7rem',
-            color: 'var(--muted, #999)',
-            lineHeight: 1.8,
+            textAlign: 'center', fontSize: '.7rem', color: 'var(--muted, #999)', lineHeight: 1.8,
           }}>
             Ideia e Criação: HarrisonCosta@2026 ·{' '}
             Estamos em evolução: críticas e dúvidas:{' '}

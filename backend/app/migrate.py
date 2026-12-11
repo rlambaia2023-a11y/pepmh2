@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 MODELS_DIR = Path(__file__).parent / "models"
 SQL_FILES = [
     "00_auth_stub.sql",
+    "schema_auth.sql",
     "schema.sql",
     "schema_agenda.sql",
     "schema_prenatal.sql",

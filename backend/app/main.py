@@ -1,22 +1,59 @@
+import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta
+from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video
 from app.migrate import run_migrations
+
+logger = logging.getLogger(__name__)
+
+
+async def _seed_admin():
+    """Cria usuário master se ainda não existir. Lê credenciais de env vars."""
+    master_email = os.getenv("MASTER_EMAIL", "").strip().lower()
+    master_senha = os.getenv("MASTER_SENHA", "").strip()
+    if not master_email or not master_senha:
+        logger.warning("MASTER_EMAIL / MASTER_SENHA não configurados — seed admin ignorado")
+        return
+
+    from app.services.db import get_pool
+    from passlib.context import CryptContext
+
+    pool = await get_pool()
+    if not pool:
+        logger.warning("Banco indisponível — seed admin ignorado")
+        return
+
+    exists = await pool.fetchval(
+        "SELECT id FROM usuarios WHERE email = $1", master_email
+    )
+    if exists:
+        logger.info("Admin já existe: %s", master_email)
+        return
+
+    pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    h = pwd_ctx.hash(master_senha)
+    await pool.execute(
+        "INSERT INTO usuarios (nome, email, senha_hash, role) VALUES ($1, $2, $3, 'admin')",
+        "Administrador Master", master_email, h,
+    )
+    logger.info("Usuário admin criado: %s", master_email)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_migrations()
+    await _seed_admin()
     yield
 
 
 app = FastAPI(
-    title="PEPMH2 API",
-    description="Backend especializado GO com Gemini 2.0 Flash",
-    version="1.0.0",
+    title="MENTORIA_TEGO API",
+    description="Backend especializado GO · MENTORIA TEGO com Gemini 2.0 Flash",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -33,14 +70,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(prontuario.router, prefix="/api/prontuario", tags=["prontuário"])
-app.include_router(prenatal.router, prefix="/api/prenatal", tags=["pré-natal"])
-app.include_router(tego.router, prefix="/api/tego", tags=["TEGO"])
-app.include_router(ia.router, prefix="/api/ia", tags=["IA clínica"])
-app.include_router(agenda.router, prefix="/api/agenda", tags=["agenda"])
+app.include_router(auth.router,       prefix="/api/auth",        tags=["autenticação"])
+app.include_router(admin.router,      prefix="/api/admin",       tags=["admin"])
+app.include_router(video.router,      prefix="/api/video",       tags=["mentoria vídeo"])
+app.include_router(prontuario.router, prefix="/api/prontuario",  tags=["prontuário"])
+app.include_router(prenatal.router,   prefix="/api/prenatal",    tags=["pré-natal"])
+app.include_router(tego.router,       prefix="/api/tego",        tags=["TEGO"])
+app.include_router(ia.router,         prefix="/api/ia",          tags=["IA clínica"])
+app.include_router(agenda.router,     prefix="/api/agenda",      tags=["agenda"])
 app.include_router(teleconsulta.router, prefix="/api/teleconsulta", tags=["teleconsulta"])
 
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "1.0.0"}
+    return {"status": "ok", "version": "2.0.0", "app": "MENTORIA_TEGO"}

@@ -11,16 +11,16 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "PEPMH2 — Ginecologia & Obstetrícia",
-  description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude)",
+  title: "MENTORIA_TEGO — Ginecologia & Obstetrícia",
+  description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude) · Mentoria FEBRASGO",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "PEPMH2",
+    title: "MENTORIA_TEGO",
   },
-  applicationName: "PEPMH2",
-  keywords: ["ginecologia", "obstetrícia", "pré-natal", "TEGO", "IA clínica"],
+  applicationName: "MENTORIA_TEGO",
+  keywords: ["ginecologia", "obstetrícia", "pré-natal", "TEGO", "FEBRASGO", "mentoria", "IA clínica"],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -33,11 +33,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
-        {/* PWA — mobile splash / status bar */}
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="PEPMH2" />
+        <meta name="apple-mobile-web-app-title" content="MENTORIA_TEGO" />
       </head>
       <body>
         <Shell>{children}</Shell>
