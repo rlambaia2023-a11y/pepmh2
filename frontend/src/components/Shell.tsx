@@ -74,9 +74,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ))}
 
           <div className="sep" />
-          <div className="label">Sistema</div>
-          <div style={{ padding: '8px 12px' }}>
-            <span className="pill" style={{ fontSize: '.7rem' }}>IA: Claude + Ollama</span>
+          <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.6 }}>
+            <strong>ConsultaOn</strong><br />
+            Conecte seu consultório ao mundo.<br />
+            <a href="https://medconecta-web-production.up.railway.app/privacidade" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacidade</a>
+            {' · '}
+            <a href="https://medconecta-web-production.up.railway.app/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Termos</a><br />
+            Ideia e Criação: HarrisonCosta@2026
           </div>
         </nav>
 
