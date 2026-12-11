@@ -34,7 +34,7 @@ async def _gemini_generate(prompt: str, system: str) -> str:
         config=types.GenerateContentConfig(
             system_instruction=system,
             temperature=0.2,
-            max_output_tokens=1024,
+            max_output_tokens=2048,
         ),
     )
     return response.text

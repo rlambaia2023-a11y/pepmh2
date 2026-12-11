@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tegoPost } from "@/lib/tego-api";
 
 const AREAS = [
   { id: 1, nome: "Obstetrícia Normal" },     { id: 2, nome: "Obstetrícia Alto Risco" },
@@ -22,13 +23,10 @@ export function TegoResumo() {
     setLoading(true);
     setResumo("");
     try {
-      const res = await fetch("/api/tego/resumo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area_id: areaId, topico }),
-      });
-      const data = await res.json();
-      setResumo(data.resumo);
+      const data = await tegoPost<{ resumo?: string }>("resumo", { area_id: areaId, topico });
+      setResumo(data.resumo ?? "");
+    } catch (e) {
+      setResumo(`⚠️ ${e instanceof Error ? e.message : "Não foi possível carregar."}`);
     } finally {
       setLoading(false);
     }

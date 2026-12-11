@@ -1,6 +1,57 @@
 "use client";
 
 import { useState } from "react";
+import { tegoPost } from "@/lib/tego-api";
+
+type QuestaoEstruturada = {
+  enunciado: string;
+  alternativas: Record<string, string>;
+  gabarito: string;
+  explicacao: string;
+};
+
+// Remove marcações de markdown que a IA às vezes coloca (**, __, #, >)
+function limpar(l: string) {
+  return l.replace(/\*\*|__/g, "").replace(/^\s*[#>]+\s*/, "").trim();
+}
+
+// Leitura tolerante do texto da IA (usada se o servidor não mandar a versão pronta)
+function parsearQuestao(texto: string): QuestaoEstruturada {
+  const r: QuestaoEstruturada = { enunciado: "", alternativas: {}, gabarito: "", explicacao: "" };
+  let secao: "enunciado" | "explicacao" | null = null;
+  const enun: string[] = [];
+  const expl: string[] = [];
+  for (const bruta of texto.split("\n")) {
+    const l = limpar(bruta);
+    if (!l) continue;
+    const mAlt = l.match(/^\(?([A-E])\s*[).:\-–]\s*(.+)$/);
+    const mGab = l.match(/^GABARITO\s*:?\s*\(?([A-E])\b/i);
+    if (/^ENUNCIADO\s*:/i.test(l)) {
+      secao = "enunciado";
+      const resto = l.replace(/^ENUNCIADO\s*:/i, "").trim();
+      if (resto) enun.push(resto);
+    } else if (mGab) {
+      r.gabarito = mGab[1].toUpperCase();
+      secao = null;
+    } else if (/^EXPLICA[ÇC][ÃA]O\s*:/i.test(l)) {
+      secao = "explicacao";
+      const resto = l.replace(/^EXPLICA[ÇC][ÃA]O\s*:/i, "").trim();
+      if (resto) expl.push(resto);
+    } else if (/^PALAVRAS-CHAVE\s*:/i.test(l)) {
+      secao = null;
+    } else if (mAlt && secao !== "explicacao") {
+      r.alternativas[mAlt[1]] = mAlt[2].trim();
+      secao = null;
+    } else if (secao === "enunciado") {
+      enun.push(l);
+    } else if (secao === "explicacao") {
+      expl.push(bruta.replace(/\*\*/g, ""));
+    }
+  }
+  r.enunciado = enun.join(" ");
+  r.explicacao = expl.join("\n").trim();
+  return r;
+}
 
 const AREAS = [
   { id: 1, nome: "Obstetrícia Normal" },
@@ -24,43 +75,42 @@ export function TegoSimulador() {
   const [areaId, setAreaId] = useState(2);
   const [topico, setTopico] = useState("");
   const [dificuldade, setDificuldade] = useState("medio");
-  const [questao, setQuestao] = useState("");
+  const [questao, setQuestao] = useState<QuestaoEstruturada | null>(null);
+  const [erro, setErro] = useState("");
   const [respostaSelecionada, setRespostaSelecionada] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function gerarQuestao() {
     if (!topico.trim()) return;
     setLoading(true);
-    setQuestao("");
+    setQuestao(null);
+    setErro("");
     try {
-      const res = await fetch("/api/tego/gerar-questao", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area_id: areaId, topico, dificuldade }),
-      });
-      const data = await res.json();
-      setQuestao(data.questao);
+      const data = await tegoPost<{ questao?: string; estruturada?: QuestaoEstruturada; fonte?: string }>(
+        "gerar-questao",
+        { area_id: areaId, topico, dificuldade },
+      );
+      if (data.fonte === "unavailable") {
+        throw new Error("O serviço de IA está fora do ar agora. Tente de novo em alguns minutos.");
+      }
+      const q = data.estruturada?.gabarito ? data.estruturada : parsearQuestao(data.questao ?? "");
+      if (!q.enunciado || !q.gabarito || Object.keys(q.alternativas).length < 4) {
+        throw new Error("A IA devolveu a questão incompleta. Clique em Gerar Questão de novo.");
+      }
+      setQuestao(q);
       setFase("questao");
       setRespostaSelecionada(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gerar a questão.");
     } finally {
       setLoading(false);
     }
   }
 
-  // Parse da questão gerada pela IA
-  const linhas = questao.split("\n").filter(Boolean);
-  const alternativas = linhas.filter((l) => /^[A-E]\)/.test(l.trim()));
-  const gabarito = linhas.find((l) => l.startsWith("GABARITO:"))?.replace("GABARITO:", "").trim();
-  const explicacaoIdx = linhas.findIndex((l) => l.startsWith("EXPLICAÇÃO:"));
-  const explicacao = explicacaoIdx >= 0
-    ? linhas.slice(explicacaoIdx + 1).join("\n")
-    : "";
-  const enunciado = linhas
-    .slice(
-      linhas.findIndex((l) => l.startsWith("ENUNCIADO:")) + 1,
-      linhas.findIndex((l) => /^A\)/.test(l.trim()))
-    )
-    .join(" ");
+  const enunciado = questao?.enunciado ?? "";
+  const gabarito = questao?.gabarito ?? "";
+  const explicacao = questao?.explicacao ?? "";
+  const alternativas = Object.entries(questao?.alternativas ?? {}).sort(([x], [y]) => x.localeCompare(y));
 
   const corAlternativa = (letra: string) => {
     if (fase !== "gabarito") {
@@ -127,8 +177,14 @@ export function TegoSimulador() {
             disabled={loading}
             className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white py-2.5 rounded-lg font-medium text-sm transition-colors"
           >
-            {loading ? "⏳ Gerando com Gemini..." : "✨ Gerar Questão"}
+            {loading ? "⏳ Gerando questão (pode levar até 1 minuto)..." : "✨ Gerar Questão"}
           </button>
+
+          {erro && (
+            <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">
+              {erro}
+            </div>
+          )}
         </div>
       )}
 
@@ -142,8 +198,7 @@ export function TegoSimulador() {
 
           {/* Alternativas */}
           <div className="space-y-2">
-            {alternativas.map((alt) => {
-              const letra = alt.trim()[0];
+            {alternativas.map(([letra, texto]) => {
               return (
                 <button
                   key={letra}
@@ -151,7 +206,7 @@ export function TegoSimulador() {
                   onClick={() => setRespostaSelecionada(letra)}
                   className={`w-full text-left border rounded-lg px-4 py-3 text-sm transition-all ${corAlternativa(letra)}`}
                 >
-                  {alt.trim()}
+                  {letra}) {texto}
                   {fase === "gabarito" && letra === gabarito && " ✓"}
                   {fase === "gabarito" && letra === respostaSelecionada && letra !== gabarito && " ✗"}
                 </button>
@@ -171,7 +226,7 @@ export function TegoSimulador() {
               </button>
             )}
             <button
-              onClick={() => { setFase("config"); setQuestao(""); }}
+              onClick={() => { setFase("config"); setQuestao(null); }}
               className="bg-slate-700 hover:bg-slate-600 text-slate-300 px-5 py-2 rounded-lg text-sm transition-colors"
             >
               Nova questão

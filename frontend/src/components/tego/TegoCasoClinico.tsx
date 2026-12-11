@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tegoPost } from "@/lib/tego-api";
 
 const AREAS = [
   { id: 1, nome: "Obstetrícia Normal" }, { id: 2, nome: "Obstetrícia Alto Risco" },
@@ -23,15 +24,12 @@ export function TegoCasoClinico() {
     if (!topico.trim()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/tego/caso/gerar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area_id: areaId, topico, dificuldade: "medio" }),
-      });
-      const data = await res.json();
+      const data = await tegoPost<{ caso: string }>("caso/gerar", { area_id: areaId, topico, dificuldade: "medio" });
       setApresentacao(data.caso);
       setChat([{ role: "preceptor", content: data.caso, ts: new Date().toISOString() }]);
       setFase("chat");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Não foi possível carregar.");
     } finally {
       setLoading(false);
     }
@@ -45,17 +43,14 @@ export function TegoCasoClinico() {
     setInput("");
     setLoading(true);
     try {
-      const res = await fetch("/api/tego/caso/responder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await tegoPost<{ resposta: string }>("caso/responder", {
           apresentacao,
           historico_chat: novoChat.map((m) => ({ role: m.role, content: m.content })),
           resposta_medico: input,
-        }),
       });
-      const data = await res.json();
       setChat((c) => [...c, { role: "preceptor", content: data.resposta, ts: new Date().toISOString() }]);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Não foi possível carregar.");
     } finally {
       setLoading(false);
     }

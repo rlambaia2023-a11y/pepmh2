@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tegoPost } from "@/lib/tego-api";
 
 const AREAS = [
   { id: 2, nome: "Obstetrícia Alto Risco" }, { id: 4, nome: "GO Oncológica" },
@@ -24,12 +25,7 @@ export function TegoFlashcards() {
     if (!topico.trim()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/tego/flashcards/gerar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area_id: areaId, topico, quantidade: 10 }),
-      });
-      const data = await res.json();
+      const data = await tegoPost<{ flashcards_raw: string }>("flashcards/gerar", { area_id: areaId, topico, quantidade: 10 });
 
       // Parse do texto ---\nFRENTE: ...\nVERSO: ...\n---
       const raw: Card[] = [];
@@ -44,17 +40,15 @@ export function TegoFlashcards() {
       setIdx(0);
       setVirado(false);
       setFase("estudo");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Não foi possível carregar.");
     } finally {
       setLoading(false);
     }
   }
 
   async function responder(qualidade: Qualidade) {
-    await fetch("/api/tego/flashcards/atualizar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ intervalo_atual: 1, facilidade_atual: 2.5, qualidade }),
-    });
+    tegoPost("flashcards/atualizar", { intervalo_atual: 1, facilidade_atual: 2.5, qualidade }).catch(() => {});
     setVirado(false);
     if (idx + 1 >= cards.length) {
       setFase("config");

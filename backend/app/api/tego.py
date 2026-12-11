@@ -50,18 +50,21 @@ def _parsear_questao(texto: str) -> dict:
         buf.clear()
 
     for linha in linhas:
-        s = linha.strip()
+        # remove marcações de markdown (**, __, #) que a IA às vezes usa
+        s = re.sub(r"\*\*|__", "", linha).strip().lstrip("#>").strip()
         if s.startswith("ENUNCIADO:"):
             fechar(); secao = "ENUNCIADO"
             rest = s[len("ENUNCIADO:"):].strip()
             if rest: buf.append(rest)
         elif s.startswith("EXPLICAÇÃO:") or s.startswith("EXPLICACAO:"):
             fechar(); secao = "EXPLICACAO"
-        elif re.match(r"^GABARITO:\s*([A-E])", s):
-            result["gabarito"] = re.match(r"^GABARITO:\s*([A-E])", s).group(1)
-        elif re.match(r"^([A-E])\)", s):
-            letra = s[0]
-            result["alternativas"][letra] = s[3:].strip()
+        elif re.match(r"^GABARITO\s*:?\s*\(?([A-E])\b", s, re.I):
+            result["gabarito"] = re.match(r"^GABARITO\s*:?\s*\(?([A-E])\b", s, re.I).group(1).upper()
+            fechar(); secao = None
+        elif secao != "EXPLICACAO" and re.match(r"^\(?([A-E])\s*[).:\-–]\s*(.+)$", s):
+            m = re.match(r"^\(?([A-E])\s*[).:\-–]\s*(.+)$", s)
+            fechar(); secao = None
+            result["alternativas"][m.group(1)] = m.group(2).strip()
         elif s.startswith("PALAVRAS-CHAVE:"):
             fechar(); secao = None
         else:
@@ -78,16 +81,26 @@ async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)
         raise HTTPException(400, f"area_id inválido. Use 1-12.")
     topico = req.topico or area
     prompt = prompt_gerar_questao(area, topico, req.dificuldade)
+    def _completa(q: dict) -> bool:
+        a = q["alternativas"]
+        return bool(q["enunciado"] and q["gabarito"] and all(a.get(x) for x in "ABCD")
+                    and q["gabarito"] in a)
+
+    # Gera; se a IA devolver a questão incompleta/fora do formato, tenta mais uma vez
     questao, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
+    p = _parsear_questao(questao)
+    if fonte != "unavailable" and not _completa(p):
+        logger.warning("Questão TEGO incompleta (fonte=%s) — gerando novamente", fonte)
+        questao, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
+        p = _parsear_questao(questao)
 
     # Persiste questão no banco se disponível
     questao_id = None
     pool = await get_pool()
     if pool:
         try:
-            p = _parsear_questao(questao)
             alts = p["alternativas"]
-            if p["enunciado"] and p["gabarito"] and alts.get("A") and alts.get("B") and alts.get("C") and alts.get("D"):
+            if _completa(p):
                 row = await pool.fetchrow(
                     """
                     INSERT INTO tego_questoes
@@ -108,6 +121,7 @@ async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)
             logger.warning("Questão TEGO não persistida: %s", exc)
 
     return {"questao": questao, "area": area, "fonte": fonte,
+            **({"estruturada": p} if _completa(p) else {}),
             **({"questao_id": questao_id} if questao_id else {})}
 
 
