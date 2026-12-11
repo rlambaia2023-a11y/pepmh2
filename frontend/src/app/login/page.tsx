@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 // ─── Cookie helpers ───────────────────────────────────────────────────────
 function setAuthCookie() {
-  document.cookie = 'mt_auth=1; path=/; max-age=86400; SameSite=Strict';
+  // Session cookie — sem max-age, some ao fechar o browser
+  document.cookie = 'mt_auth=1; path=/; SameSite=Strict';
 }
 function clearAuthCookie() {
   document.cookie = 'mt_auth=; path=/; max-age=0; SameSite=Strict';
@@ -163,9 +164,10 @@ function LoginContent() {
   const [showCSenha, setShowCSenha] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('mt_token');
-    if (token) { setAuthCookie(); router.replace(nextRoute); return; }
+    // Sempre exige login — limpa sessão anterior ao chegar na tela
     clearAuthCookie();
+    localStorage.removeItem('mt_token');
+    localStorage.removeItem('mt_user');
     const supported = waSupported();
     setBioAvailable(supported);
     setHasCred(supported && hasLocalCredential());
