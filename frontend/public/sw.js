@@ -1,6 +1,6 @@
-/* PEPMH2 Service Worker — cache-first para assets estáticos */
-const CACHE = "pepmh2-v1";
-const PRECACHE = ["/", "/agenda", "/prontuario", "/pre-natal", "/tego", "/teleconsulta"];
+/* PEPMH2 Service Worker — páginas sempre da rede (cache só se estiver offline) */
+const CACHE = "pepmh2-v2";
+const PRECACHE = [];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
@@ -39,15 +39,18 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  /* Stale-while-revalidate para páginas Next.js */
+  /* Chamadas /api/* nunca passam pelo cache */
+  if (url.pathname.startsWith("/api/")) return;
+  /* Páginas: network-first — sempre a versão publicada; cache só sem internet */
   e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(e.request);
-      const fetchPromise = fetch(e.request).then((res) => {
-        if (res.ok) cache.put(e.request, res.clone());
+    fetch(e.request)
+      .then((res) => {
+        if (res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone));
+        }
         return res;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
+      })
+      .catch(() => caches.match(e.request).then((c) => c || Response.error()))
   );
 });
