@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from 'react';
 
+const HONORIFICOS = /^(dr\.?a?\.?|dra\.?|dr\.?|prof\.?a?\.?|profa?\.?)\s+/i;
+
 function primeiroNome(nome: string): string {
-  return nome.split(' ')[0] || nome;
+  const semHonorifico = nome.replace(HONORIFICOS, '').trim();
+  return semHonorifico.split(' ')[0] || nome;
 }
 
 function tratamento(role: string): string {
