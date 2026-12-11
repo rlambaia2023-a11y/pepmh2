@@ -63,15 +63,16 @@ async def _claude_generate(prompt: str, system: str) -> str:
     client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
     msg = await client.messages.create(
         model=CLAUDE_MODEL,
-        max_tokens=1024,
+        max_tokens=8192,
         system=system,
         messages=[{"role": "user", "content": prompt}],
     )
     # Claude 5.5+ pode retornar ThinkingBlock antes do TextBlock — pega o primeiro texto
     for block in msg.content:
-        if hasattr(block, "text") and getattr(block, "type", "") == "text":
+        if getattr(block, "type", "") == "text":
             return block.text
-    raise RuntimeError("Resposta Claude sem TextBlock.")
+    tipos = [getattr(b, "type", "?") for b in msg.content]
+    raise RuntimeError(f"Sem TextBlock na resposta Claude. Blocos: {tipos}")
 
 
 async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
