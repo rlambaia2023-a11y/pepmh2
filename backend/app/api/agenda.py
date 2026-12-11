@@ -1,8 +1,11 @@
-from fastapi import APIRouter, HTTPException
+import logging
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date, datetime, time, timedelta
 
+from app.api.auth import get_usuario_atual
+from app.services.db import get_pool
 from app.services.agenda import (
     TIPOS_CONSULTA,
     gerar_slots_dia,
@@ -13,6 +16,7 @@ from app.services.agenda import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # ── TIPOS DE CONSULTA ─────────────────────────────────────────────────────────
@@ -108,18 +112,62 @@ class CriarConsultaReq(BaseModel):
 
 
 @router.post("/consulta")
-async def criar_consulta(req: CriarConsultaReq):
+async def criar_consulta(req: CriarConsultaReq, usuario=Depends(get_usuario_atual)):
     if req.tipo not in TIPOS_CONSULTA:
         raise HTTPException(400, f"Tipo inválido. Válidos: {list(TIPOS_CONSULTA)}")
     duracao = req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]
+    pool = await get_pool()
+    consulta_id = None
+    if pool:
+        try:
+            dt = datetime.fromisoformat(req.data_hora)
+            row = await pool.fetchrow(
+                """
+                INSERT INTO agenda_usuario
+                  (usuario_id, titulo, tipo, data_hora, duracao_min,
+                   paciente_nome, observacoes)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                RETURNING id
+                """,
+                usuario["id"],
+                req.motivo or req.tipo,
+                req.tipo, dt, duracao,
+                req.motivo, req.ig_prevista,
+            )
+            consulta_id = str(row["id"])
+        except Exception as exc:
+            logger.warning("Consulta não persistida: %s", exc)
     return {
         "status": "agendado",
         "tipo": req.tipo,
         "data_hora": req.data_hora,
         "duracao_min": duracao,
         "cor": TIPOS_CONSULTA[req.tipo]["cor"],
-        "proximo_passo": "Salvar no banco e gerar lembretes",
+        **({"id": consulta_id} if consulta_id else {}),
     }
+
+
+@router.get("/minha-agenda")
+async def minha_agenda(usuario=Depends(get_usuario_atual)):
+    """Lista compromissos do usuário autenticado."""
+    pool = await get_pool()
+    if not pool:
+        return {"eventos": []}
+    try:
+        rows = await pool.fetch(
+            """
+            SELECT id, titulo, tipo, data_hora, duracao_min, status,
+                   paciente_nome, observacoes, link_sala, created_at
+            FROM agenda_usuario
+            WHERE usuario_id = $1
+            ORDER BY data_hora ASC
+            """,
+            usuario["id"],
+        )
+        return {"eventos": [dict(r) for r in rows]}
+    except Exception as exc:
+        logger.error("Erro ao listar agenda: %s", exc)
+        return {"eventos": []}
 
 
 # ── LEMBRETE ──────────────────────────────────────────────────────────────────

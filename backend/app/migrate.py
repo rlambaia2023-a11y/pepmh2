@@ -16,6 +16,7 @@ SQL_FILES = [
     "schema_prenatal.sql",
     "schema_tego.sql",
     "schema_teleconsulta.sql",
+    "migration_v2_por_usuario.sql",  # tabelas por usuario_id + mentoria + relato
 ]
 
 

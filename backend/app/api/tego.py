@@ -1,9 +1,10 @@
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.services.medgemma import gerar_resposta
 from app.services.db import get_pool
+from app.api.auth import get_usuario_atual
 
 logger = logging.getLogger(__name__)
 from app.services.tego import (
@@ -71,7 +72,7 @@ def _parsear_questao(texto: str) -> dict:
 
 
 @router.post("/gerar-questao")
-async def gerar_questao(req: GerarQuestaoReq):
+async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, f"area_id inválido. Use 1-12.")
@@ -125,7 +126,7 @@ class SimuladoAdaptativoReq(BaseModel):
 
 
 @router.post("/simulado/adaptativo")
-async def planejar_simulado_adaptativo(req: SimuladoAdaptativoReq):
+async def planejar_simulado_adaptativo(req: SimuladoAdaptativoReq, usuario=Depends(get_usuario_atual)):
     desempenho = [
         DesempenhoArea(d["area_id"], d.get("taxa_acerto", 0), d.get("total", 0))
         for d in req.desempenho
@@ -147,12 +148,12 @@ class ResultadoReq(BaseModel):
 
 
 @router.post("/simulado/resultado")
-async def calcular_resultado_simulado(req: ResultadoReq):
+async def calcular_resultado_simulado(req: ResultadoReq, usuario=Depends(get_usuario_atual)):
     resultado = calcular_resultado(req.respostas)
     prompt = prompt_analise_desempenho(resultado)
     analise, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
 
-    # Persiste simulado no banco se disponível
+    # Persiste simulado no banco por usuario_id
     simulado_id = None
     pool = await get_pool()
     if pool:
@@ -162,15 +163,28 @@ async def calcular_resultado_simulado(req: ResultadoReq):
             nota = resultado.get("nota_percentual", 0)
             row = await pool.fetchrow(
                 """
-                INSERT INTO tego_simulados
-                  (modo, total_questoes, total_respondidas, total_acertos,
+                INSERT INTO tego_simulados_v2
+                  (usuario_id, modo, total_questoes, total_respondidas, total_acertos,
                    nota_percentual, aprovado, analise_ia, status)
-                VALUES ('aleatorio', $1, $2, $3, $4, $5, $6, 'concluido')
+                VALUES ($1, 'aleatorio', $2, $3, $4, $5, $6, $7, 'concluido')
                 RETURNING id
                 """,
-                total, total, acertos, nota, nota >= 60, analise,
+                usuario["id"], total, total, acertos, nota, nota >= 60, analise,
             )
             simulado_id = str(row["id"])
+            # Atualiza banco_aluno com totais
+            await pool.execute(
+                """
+                INSERT INTO banco_aluno (usuario_id, tego_sessoes, tego_acertos, tego_total)
+                VALUES ($1, 1, $2, $3)
+                ON CONFLICT (usuario_id) DO UPDATE SET
+                  tego_sessoes = banco_aluno.tego_sessoes + 1,
+                  tego_acertos = banco_aluno.tego_acertos + $2,
+                  tego_total   = banco_aluno.tego_total   + $3,
+                  updated_at   = NOW()
+                """,
+                usuario["id"], acertos, total,
+            )
         except Exception as exc:
             logger.warning("Simulado TEGO não persistido: %s", exc)
 
@@ -187,7 +201,7 @@ class GerarCasoReq(BaseModel):
 
 
 @router.post("/caso/gerar")
-async def gerar_caso(req: GerarCasoReq):
+async def gerar_caso(req: GerarCasoReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, "area_id inválido.")
@@ -203,7 +217,7 @@ class ResponderCasoReq(BaseModel):
 
 
 @router.post("/caso/responder")
-async def responder_caso(req: ResponderCasoReq):
+async def responder_caso(req: ResponderCasoReq, usuario=Depends(get_usuario_atual)):
     prompt = prompt_responder_caso(
         req.apresentacao, req.historico_chat, req.resposta_medico
     )
@@ -220,7 +234,7 @@ class GerarFlashcardsReq(BaseModel):
 
 
 @router.post("/flashcards/gerar")
-async def gerar_flashcards(req: GerarFlashcardsReq):
+async def gerar_flashcards(req: GerarFlashcardsReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, "area_id inválido.")
@@ -256,10 +270,42 @@ class ResumoReq(BaseModel):
 
 
 @router.post("/resumo")
-async def resumo_topico(req: ResumoReq):
+async def resumo_topico(req: ResumoReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, "area_id inválido.")
     prompt = prompt_resumo_topico(area, req.topico)
     resumo, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
     return {"resumo": resumo, "area": area, "topico": req.topico, "fonte": fonte}
+
+
+# ── HISTÓRICO DO USUÁRIO ──────────────────────────────────────────────────────
+
+@router.get("/historico")
+async def historico_usuario(usuario=Depends(get_usuario_atual)):
+    """Retorna simulados e desempenho por área do usuário autenticado."""
+    pool = await get_pool()
+    if not pool:
+        return {"simulados": [], "banco": {}}
+    try:
+        simulados = await pool.fetch(
+            """
+            SELECT id, modo, total_questoes, total_respondidas, total_acertos,
+                   nota_percentual, aprovado, status, created_at
+            FROM tego_simulados_v2
+            WHERE usuario_id = $1
+            ORDER BY created_at DESC LIMIT 20
+            """,
+            usuario["id"],
+        )
+        banco = await pool.fetchrow(
+            "SELECT tego_sessoes, tego_acertos, tego_total, areas_fortes, areas_fracas FROM banco_aluno WHERE usuario_id = $1",
+            usuario["id"],
+        )
+        return {
+            "simulados": [dict(r) for r in simulados],
+            "banco": dict(banco) if banco else {},
+        }
+    except Exception as exc:
+        logger.warning("Erro ao buscar histórico TEGO: %s", exc)
+        return {"simulados": [], "banco": {}}
