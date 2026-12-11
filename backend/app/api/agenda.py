@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from app.services.agenda import (
     TIPOS_CONSULTA,
@@ -154,8 +154,6 @@ async def visao_semana(req: SemanaReq):
     inicio = date.fromisoformat(req.data_inicio)
     dias = []
     for i in range(7):
-        d = inicio + timedelta(days=i) if True else inicio
-        from datetime import timedelta
         d = inicio + timedelta(days=i)
         consultas_do_dia = [
             c for c in req.consultas
