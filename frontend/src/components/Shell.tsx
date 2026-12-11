@@ -74,13 +74,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ))}
 
           <div className="sep" />
-          <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.6 }}>
-            <strong>ConsultaOn</strong><br />
-            Conecte seu consultório ao mundo.<br />
-            <a href="https://medconecta-web-production.up.railway.app/privacidade" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacidade</a>
-            {' · '}
-            <a href="https://medconecta-web-production.up.railway.app/termos" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>Termos</a><br />
-            Ideia e Criação: HarrisonCosta@2026
+          <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.7 }}>
+            Ideia e Criação: HarrisonCosta@2026<br />
+            Estamos em evolução: críticas e dúvidas:<br />
+            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>mh.cuidarsaude@gmail.com</a>
           </div>
         </nav>
 
