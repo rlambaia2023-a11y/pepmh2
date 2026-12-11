@@ -9,11 +9,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
-GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-3.8-flash")
+GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-1.5-flash")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma2")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5-20251205")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 
 _MSG_UNAVAILABLE = (
     "⚠️ Serviço de IA não disponível. "
