@@ -12,7 +12,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "PEPMH2 — Ginecologia & Obstetrícia",
-  description: "Sistema clínico GO com IA clínica (Ollama · Claude)",
+  description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude)",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

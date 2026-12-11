@@ -67,7 +67,7 @@ export function TegoCasoClinico() {
         <div className="bg-slate-800 rounded-xl border border-slate-700 p-6 max-w-xl space-y-4">
           <h2 className="font-semibold text-white text-lg">🩺 Caso Clínico Interativo</h2>
           <p className="text-slate-400 text-sm">
-            MedGemma 2 atua como preceptor — você raciocina, ele guia e corrige.
+            Gemini 2.0 Flash atua como preceptor — você raciocina, ele guia e corrige.
           </p>
 
           <div>
@@ -104,7 +104,7 @@ export function TegoCasoClinico() {
                     : "bg-slate-700 text-slate-200"
                 }`}>
                   {msg.role === "preceptor" && (
-                    <div className="text-xs text-slate-400 mb-1">🎓 Preceptor (MedGemma 2)</div>
+                    <div className="text-xs text-slate-400 mb-1">🎓 Preceptor (Gemini 2.0 Flash)</div>
                   )}
                   <p className="whitespace-pre-line leading-relaxed">{msg.content}</p>
                 </div>

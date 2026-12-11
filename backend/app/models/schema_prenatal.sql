@@ -90,7 +90,7 @@ CREATE TABLE consultas_prenatal (
   cid_confirmado  TEXT DEFAULT 'Z34',  -- Supervisão de gravidez normal
 
   -- Fonte da IA
-  ia_fonte        TEXT DEFAULT 'ollama',
+  ia_fonte        TEXT DEFAULT 'gemini',
 
   created_at      TIMESTAMPTZ DEFAULT NOW()
 );

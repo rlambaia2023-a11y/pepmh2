@@ -61,7 +61,7 @@ export function TegoResumo() {
       {loading && (
         <div className="bg-slate-800 rounded-xl border border-slate-700 p-8 text-center">
           <div className="text-3xl animate-pulse mb-2">📖</div>
-          <p className="text-slate-400 text-sm">MedGemma 2 compilando o resumo TEGO...</p>
+          <p className="text-slate-400 text-sm">Gemini 2.0 Flash compilando o resumo TEGO...</p>
         </div>
       )}
 

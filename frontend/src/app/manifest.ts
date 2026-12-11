@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "PEPMH2 — Ginecologia & Obstetrícia",
     short_name: "PEPMH2",
-    description: "Sistema clínico GO com IA clínica (Ollama · Claude)",
+    description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude)",
     start_url: "/",
     display: "standalone",
     background_color: "#f4f6f9",

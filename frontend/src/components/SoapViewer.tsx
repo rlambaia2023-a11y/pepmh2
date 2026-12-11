@@ -11,7 +11,7 @@ export function SoapViewer({ soap, loading }: Props) {
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex items-center justify-center min-h-[400px]">
         <div className="text-center space-y-3">
           <div className="animate-spin text-4xl">⚕️</div>
-          <p className="text-slate-500 text-sm">MedGemma 2 analisando o caso clínico...</p>
+          <p className="text-slate-500 text-sm">Gemini 2.0 Flash analisando o caso clínico...</p>
         </div>
       </div>
     );

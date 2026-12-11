@@ -138,7 +138,7 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
         disabled={loading || !texto.trim()}
         className="w-full bg-pink-600 hover:bg-pink-700 disabled:bg-slate-300 text-white font-medium py-2.5 rounded-lg transition-colors text-sm"
       >
-        {loading ? "⏳ Analisando com MedGemma 2..." : "✨ Gerar prontuário pré-natal"}
+        {loading ? "⏳ Analisando com Gemini 2.0 Flash..." : "✨ Gerar prontuário pré-natal"}
       </button>
     </form>
   );

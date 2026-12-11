@@ -98,7 +98,7 @@ export default function Home() {
         {/* KPI 2×2 — igual ao screenshot */}
         <div className="kpi-grid">
           <KpiCard label="Consultas hoje" value="0" sub="0 confirmadas" />
-          <KpiCard label="IA clínica" value={<span style={{color:"var(--ok)"}}>Ativa</span>} sub="Claude · Ollama" color="ok" />
+          <KpiCard label="IA clínica" value={<span style={{color:"var(--ok)"}}>Ativa</span>} sub="Gemini · Claude" color="ok" />
           <KpiCard label="Pré-natal ativos" value="—" sub="cadastre pacientes" color="accent" />
           <KpiCard label="TEGO questões" value="∞" sub="banco disponível" color="warn" />
         </div>

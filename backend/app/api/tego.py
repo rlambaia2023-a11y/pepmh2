@@ -1,7 +1,11 @@
+import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.services.medgemma import gerar_resposta
+from app.services.db import get_pool
+
+logger = logging.getLogger(__name__)
 from app.services.tego import (
     AREAS_TEGO, calcular_resultado, montar_simulado_adaptativo,
     atualizar_flashcard_sm2, nivel_flashcard, DesempenhoArea,
@@ -78,7 +82,31 @@ async def calcular_resultado_simulado(req: ResultadoReq):
     resultado = calcular_resultado(req.respostas)
     prompt = prompt_analise_desempenho(resultado)
     analise, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
-    return {**resultado, "analise_ia": analise, "fonte": fonte}
+
+    # Persiste simulado no banco se disponível
+    simulado_id = None
+    pool = await get_pool()
+    if pool:
+        try:
+            total = resultado.get("total_respondidas", 0)
+            acertos = resultado.get("total_acertos", 0)
+            nota = resultado.get("nota_percentual", 0)
+            row = await pool.fetchrow(
+                """
+                INSERT INTO tego_simulados
+                  (modo, total_questoes, total_respondidas, total_acertos,
+                   nota_percentual, aprovado, analise_ia, status)
+                VALUES ('aleatorio', $1, $2, $3, $4, $5, $6, 'concluido')
+                RETURNING id
+                """,
+                total, total, acertos, nota, nota >= 60, analise,
+            )
+            simulado_id = str(row["id"])
+        except Exception as exc:
+            logger.warning("Simulado TEGO não persistido: %s", exc)
+
+    return {**resultado, "analise_ia": analise, "fonte": fonte,
+            **({"simulado_id": simulado_id} if simulado_id else {})}
 
 
 # ── CASO CLÍNICO ──────────────────────────────────────────────────────────────

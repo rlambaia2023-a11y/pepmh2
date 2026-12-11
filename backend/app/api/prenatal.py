@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
@@ -8,6 +9,7 @@ from app.services.prenatal import (
     gerar_alertas, diagnosticar_dmg,
 )
 from app.services.medgemma import gerar_resposta
+from app.services.db import get_pool
 from app.prompts.prenatal_go import (
     SYSTEM_PRENATAL,
     prompt_consulta_prenatal,
@@ -15,6 +17,8 @@ from app.prompts.prenatal_go import (
     prompt_exames_trimestre,
     prompt_interpretar_usg,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -140,11 +144,39 @@ async def registrar_consulta(req: ConsultaRequest):
 
     soap, fonte = await gerar_resposta(prompt, SYSTEM_PRENATAL)
 
+    # Persiste em consultas_prenatal se banco disponível
+    consulta_id = None
+    pool = await get_pool()
+    if pool:
+        try:
+            row = await pool.fetchrow(
+                """
+                INSERT INTO consultas_prenatal
+                  (ig_semanas, ig_dias, peso_kg, pa_sistolica, pa_diastolica, fc,
+                   bcf, movimentacao, altura_uterina_cm, edema,
+                   texto_livre, soap_subjetivo, soap_objetivo, soap_avaliacao, soap_plano,
+                   alertas, ia_fonte)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+                RETURNING id
+                """,
+                req.ig_semanas, req.ig_dias,
+                req.peso_atual, req.pa_sistolica, req.pa_diastolica, None,
+                req.bcf, req.movimentacao, req.altura_uterina, req.edema,
+                req.texto_livre,
+                None, None, None, soap,
+                str([{"nivel": a.nivel, "mensagem": a.mensagem} for a in alertas]),
+                fonte,
+            )
+            consulta_id = str(row["id"])
+        except Exception as exc:
+            logger.warning("Consulta pré-natal não persistida: %s", exc)
+
     return {
         "soap": soap,
         "alertas": [{"nivel": a.nivel, "mensagem": a.mensagem, "conduta": a.conduta} for a in alertas],
         "ig": {"semanas": ig.semanas, "dias": ig.dias, "trimestre": ig.trimestre},
         "fonte": fonte,
+        **({"consulta_id": consulta_id} if consulta_id else {}),
     }
 
 

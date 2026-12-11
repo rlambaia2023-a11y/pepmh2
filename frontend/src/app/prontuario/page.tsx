@@ -7,7 +7,7 @@ import { SoapViewer } from "@/components/SoapViewer";
 export default function ProntuarioPage() {
   const [soap, setSoap] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [fonte, setFonte] = useState<"ollama" | "vertex" | null>(null);
+  const [fonte, setFonte] = useState<"gemini" | "claude" | null>(null);
 
   async function gerarSoap(dados: {
     texto: string;
@@ -30,7 +30,7 @@ export default function ProntuarioPage() {
       setSoap(json.soap);
       setFonte(json.fonte);
     } catch {
-      setSoap("Erro ao conectar com a IA. Verifique o Ollama ou a conexão.");
+      setSoap("⚠️ Erro ao conectar com a IA. Verifique a conexão.");
     } finally {
       setLoading(false);
     }
@@ -50,12 +50,12 @@ export default function ProntuarioPage() {
           {fonte && (
             <span
               className={`text-xs px-3 py-1 rounded-full font-medium ${
-                fonte === "ollama"
-                  ? "bg-green-100 text-green-700"
-                  : "bg-blue-100 text-blue-700"
+                fonte === "gemini"
+                  ? "bg-blue-100 text-blue-700"
+                  : "bg-purple-100 text-purple-700"
               }`}
             >
-              {fonte === "ollama" ? "🟢 IA Local (offline)" : "🔵 IA Cloud"}
+              {fonte === "gemini" ? "🔵 Gemini 2.0 Flash" : "🟣 Claude (fallback)"}
             </span>
           )}
         </div>
