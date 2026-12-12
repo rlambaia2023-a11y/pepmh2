@@ -113,7 +113,8 @@ def _build_response(row: dict) -> dict:
     }
 
 
-# Proteção contra adivinhação de senha: 8 erros por e-mail ou 30 por IP em 15 min bloqueiam por 15 min
+# Proteção contra adivinhação de senha: 8 erros no mesmo e-mail em 15 min bloqueiam esse e-mail por 15 min.
+# (Sem limite por IP: o login chega pelo servidor da Vercel, que usa poucos IPs para todos os usuários.)
 _FALHAS: dict[str, list[float]] = {}
 JANELA_FALHAS_S = 15 * 60
 
@@ -136,9 +137,8 @@ def _registrar_falha(*chaves: str) -> None:
 
 @router.post("/login")
 async def login(req: LoginReq, request: Request):
-    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
-    ch_email, ch_ip = f"e:{req.email.lower().strip()}", f"i:{ip}"
-    if _falhas_recentes(ch_email) >= 8 or _falhas_recentes(ch_ip) >= 30:
+    ch_email = f"e:{req.email.lower().strip()}"
+    if _falhas_recentes(ch_email) >= 8:
         raise HTTPException(status_code=429, detail="Muitas tentativas de login. Aguarde 15 minutos e tente de novo.")
     pool = await get_pool()
     if not pool:
@@ -149,7 +149,7 @@ async def login(req: LoginReq, request: Request):
         req.email.lower().strip(),
     )
     if not row or not pwd_ctx.verify(req.senha, row["senha_hash"]):
-        _registrar_falha(ch_email, ch_ip)
+        _registrar_falha(ch_email)
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
     _FALHAS.pop(ch_email, None)
     if not row["email_confirmado"]:
