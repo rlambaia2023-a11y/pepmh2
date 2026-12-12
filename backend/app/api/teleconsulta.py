@@ -1,6 +1,8 @@
 import logging
 from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
 from pydantic import BaseModel
+from app.services.link_video import normalizar_link_meet
 from typing import Optional
 from datetime import datetime
 
@@ -72,7 +74,7 @@ async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
         rows = await pool.fetch(
             """
             SELECT id, paciente_nome, paciente_contato, data_hora, duracao_min, motivo,
-                   cid_confirmado, status, link_sala, link_token, notas, created_at
+                   cid_confirmado, status, link_sala, link_token, notas, created_at, link_video
             FROM atendimentos_teleconsulta
             WHERE usuario_id = $1
             ORDER BY data_hora DESC
@@ -93,12 +95,14 @@ class CriarSessaoReq(BaseModel):
     nome_pac: str
     paciente_contato: Optional[str] = None
     agendada_para: Optional[str] = None   # ISO datetime
+    link_meet: Optional[str] = None       # link do Google Meet do médico (opcional)
 
 
 @router.post("/criar")
 async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atual)):
     if not req.nome_pac.strip():
         raise HTTPException(400, "Informe o nome da paciente.")
+    link_meet = normalizar_link_meet(req.link_meet)
     try:
         dt = datetime.fromisoformat(req.agendada_para.replace("Z", "+00:00")) if req.agendada_para else None
     except ValueError:
@@ -118,18 +122,19 @@ async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atu
     row = await pool.fetchrow(
         """
         INSERT INTO atendimentos_teleconsulta
-          (usuario_id, paciente_nome, paciente_contato, data_hora, link_sala, link_token, status)
-        VALUES ($1, $2, $3, $4, $5, $6, 'agendada')
+          (usuario_id, paciente_nome, paciente_contato, data_hora, link_sala, link_token, status, link_video)
+        VALUES ($1, $2, $3, $4, $5, $6, 'agendada', $7)
         RETURNING id
         """,
         usuario["id"], req.nome_pac.strip(), req.paciente_contato, dt or datetime.utcnow(),
-        link_pac, sessao["link_token"],
+        link_pac, sessao["link_token"], link_meet,
     )
     return {
         **sessao,
         "id": str(row["id"]),
         "link_paciente": link_pac,
-        "provider_ativo": PROVIDER,
+        "link_video": link_meet,
+        "provider_ativo": "google_meet" if link_meet else PROVIDER,
     }
 
 
@@ -272,3 +277,34 @@ async def info_provider():
         }.get(PROVIDER, "desconhecido"),
         "configurado": True,
     }
+
+
+@router.get("/sala-info/{link_token}")
+async def sala_info(link_token: str):
+    """Público (quem tem o link): diz se a consulta usa Google Meet e qual o link."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await pool.fetchrow(
+        "SELECT link_video, status FROM atendimentos_teleconsulta WHERE link_token = $1", link_token[:200])
+    if not row:
+        raise HTTPException(404, "Link inválido ou expirado.")
+    return {"link_video": row["link_video"], "provedor": "google_meet" if row["link_video"] else "jitsi",
+            "status": row["status"]}
+
+
+class LinkVideoReq(BaseModel):
+    link_meet: Optional[str] = None
+
+
+@router.patch("/atendimentos/{atendimento_id}/link")
+async def trocar_link_video(atendimento_id: UUID, req: LinkVideoReq, usuario=Depends(get_usuario_atual)):
+    link = normalizar_link_meet(req.link_meet)
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    r = await pool.execute("UPDATE atendimentos_teleconsulta SET link_video = $3 WHERE id = $1 AND usuario_id = $2",
+                           atendimento_id, usuario["id"], link)
+    if r.endswith(" 0"):
+        raise HTTPException(404, "Atendimento não encontrado")
+    return {"link_video": link}

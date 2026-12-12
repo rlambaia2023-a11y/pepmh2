@@ -24,14 +24,14 @@ const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
 
 type Atendimento = {
   id: string; paciente_nome: string; data_hora: string; status: string | null;
-  link_token: string | null; link_sala: string | null;
+  link_token: string | null; link_sala: string | null; link_video?: string | null;
 };
 
 function paraSessao(a: Atendimento): Sessao {
   return {
     id: a.id, paciente: a.paciente_nome, agendada_para: a.data_hora,
     status: a.status === "realizado" ? "encerrada" : (a.status || "agendada"),
-    link_token: a.link_token || "", provider: "jitsi",
+    link_token: a.link_token || "", provider: a.link_video ? "Google Meet" : "Jitsi",
   };
 }
 
@@ -63,6 +63,10 @@ export default function TeleconsultaPage() {
     return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   });
 
+  // Link do Google Meet do médico: fica guardado neste aparelho para as próximas consultas
+  const [linkMeet, setLinkMeet] = useState("");
+  useEffect(() => { try { setLinkMeet(localStorage.getItem("mt_link_meet") || ""); } catch {} }, []);
+
   async function criarSessao() {
     if (!novoPaciente.trim()) return;
     setCriando(true); setErro("");
@@ -70,7 +74,9 @@ export default function TeleconsultaPage() {
       await apiPost("/api/teleconsulta/criar", {
         nome_pac: novoPaciente.trim(),
         agendada_para: new Date(novaData).toISOString(),
+        link_meet: linkMeet.trim() || null,
       });
+      try { localStorage.setItem("mt_link_meet", linkMeet.trim()); } catch {}
       setNovoPaciente("");
       await carregar();
     } catch (e) {
@@ -158,6 +164,16 @@ export default function TeleconsultaPage() {
               {criando ? "Criando..." : "Criar sala"}
             </button>
           </div>
+          <input
+            value={linkMeet}
+            onChange={(e) => setLinkMeet(e.target.value)}
+            placeholder="Link do seu Google Meet (opcional) — ex.: https://meet.google.com/abc-defg-hij"
+            inputMode="url"
+            className="mt-3 w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <p className="text-xs text-slate-500 mt-1">
+            Com o link, a paciente entra pela sala de espera do sistema e, quando você admitir, abre o Google Meet. Sem link, usamos o Jitsi.
+          </p>
         </div>
 
         {/* Lista de sessões */}

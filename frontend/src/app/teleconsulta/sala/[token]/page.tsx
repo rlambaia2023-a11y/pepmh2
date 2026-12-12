@@ -28,6 +28,16 @@ export default function SalaPage() {
   const jitsiBoxRef = useRef<HTMLDivElement>(null);
   const jitsiApiRef = useRef<any>(null);
   const [videoErro, setVideoErro] = useState("");
+  const [linkMeet, setLinkMeet] = useState<string | null>(null);
+
+  // A consulta pode usar o Google Meet do médico em vez do Jitsi
+  useEffect(() => {
+    if (!token) return;
+    fetch(`/api/teleconsulta/sala-info/${encodeURIComponent(token)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.link_video) setLinkMeet(d.link_video); })
+      .catch(() => {});
+  }, [token]);
 
   // URL do Jitsi — em produção vem do backend via /api/teleconsulta/espera
   const jitsiRoom = `pepmh2-${token?.slice(0, 12)}`;
@@ -35,7 +45,7 @@ export default function SalaPage() {
 
   // Videochamada pela API oficial do Jitsi: assim microfone, câmera e chat controlam a chamada de verdade
   useEffect(() => {
-    if (fase !== "chamada" || !jitsiBoxRef.current) return;
+    if (fase !== "chamada" || linkMeet || !jitsiBoxRef.current) return;
     let cancelado = false;
     const iniciar = () => {
       const W = window as any;
@@ -66,7 +76,7 @@ export default function SalaPage() {
       document.body.appendChild(sc);
     }
     return () => { cancelado = true; try { jitsiApiRef.current?.dispose(); } catch {} jitsiApiRef.current = null; };
-  }, [fase, jitsiRoom, isMedico]);
+  }, [fase, jitsiRoom, isMedico, linkMeet]);
 
   // Simulação: médico inicia sala automaticamente
   useEffect(() => {
@@ -114,7 +124,7 @@ export default function SalaPage() {
     if (!chatInput.trim()) return;
     const api = jitsiApiRef.current;
     if (!api) {
-      setChat((c) => [...c, { role: "sistema", texto: "O chat funciona depois que a videochamada abre.", ts: new Date().toISOString() }]);
+      setChat((c) => [...c, { role: "sistema", texto: linkMeet ? "Nesta consulta, use o chat do próprio Google Meet." : "O chat funciona depois que a videochamada abre.", ts: new Date().toISOString() }]);
       return;
     }
     try { api.executeCommand("sendChatMessage", chatInput); } catch {}
@@ -258,15 +268,29 @@ export default function SalaPage() {
           <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
             {/* Vídeo Jitsi */}
             <div className="flex-1 relative bg-black min-h-[55vh]">
-              <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta PEPMH2" />
+              {linkMeet ? (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
+                  <div className="text-5xl">🎥</div>
+                  <p className="text-white text-lg font-semibold">Esta consulta é pelo Google Meet</p>
+                  <p className="text-slate-400 text-sm max-w-xs">
+                    O Google não deixa o Meet abrir dentro de outro site. Toque no botão: ele abre no app do Meet ou no navegador.
+                  </p>
+                  <a href={linkMeet} target="_blank" rel="noreferrer"
+                     className="bg-green-600 hover:bg-green-500 text-white px-6 py-3 rounded-xl font-medium">
+                    Entrar no Google Meet ↗
+                  </a>
+                </div>
+              ) : (
+                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta PEPMH2" />
+              )}
               {videoErro && <div className="absolute top-14 left-3 right-3 bg-amber-100 text-amber-900 text-sm rounded-lg p-2">{videoErro}</div>}
-              <a href={jitsiUrl} target="_blank" rel="noreferrer"
+              {!linkMeet && <a href={jitsiUrl} target="_blank" rel="noreferrer"
                  className="absolute top-3 right-3 bg-slate-900/80 text-white text-xs rounded-lg px-3 py-1.5">
                 Abrir em nova aba ↗
-              </a>
+              </a>}
 
               {/* Controles flutuantes */}
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 bg-slate-900/80 backdrop-blur rounded-2xl px-4 py-2">
+              <div className={`${linkMeet ? "hidden " : ""}absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 bg-slate-900/80 backdrop-blur rounded-2xl px-4 py-2`}>
                 <button
                   onClick={() => jitsiApiRef.current?.executeCommand("toggleAudio")}
                   className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${

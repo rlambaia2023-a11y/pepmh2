@@ -1,8 +1,11 @@
 import logging
 import uuid
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
 from pydantic import BaseModel, Field
+from app.services.link_video import normalizar_link_meet
 
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
@@ -16,6 +19,7 @@ SALA_PRINCIPAL = "MentoriaTEGO-Principal-2026"
 class CriarSalaReq(BaseModel):
     nome: str = Field(default="Sala de Mentoria", min_length=1, max_length=120)
     max_participantes: int = Field(default=12, ge=2, le=100)
+    link_meet: Optional[str] = Field(default=None, max_length=300)
 
 
 @router.get("/sala-principal")
@@ -33,6 +37,7 @@ async def criar_sala(req: CriarSalaReq, usuario=Depends(get_usuario_atual)):
     if usuario["role"] not in ("admin", "professor", "mentor"):
         raise HTTPException(status_code=403, detail="Apenas professores e mentores podem criar salas")
 
+    link_meet = normalizar_link_meet(req.link_meet)
     room_id = f"MentoriaTEGO-{uuid.uuid4().hex[:8].upper()}"
     pool = await get_pool()
     sala_id_db = None
@@ -40,9 +45,9 @@ async def criar_sala(req: CriarSalaReq, usuario=Depends(get_usuario_atual)):
     if pool:
         try:
             row = await pool.fetchrow(
-                """INSERT INTO salas_mentoria (nome, jitsi_room_id, criada_por, max_participantes)
-                   VALUES ($1, $2, $3, $4) RETURNING id""",
-                req.nome, room_id, str(usuario["id"]), req.max_participantes,
+                """INSERT INTO salas_mentoria (nome, jitsi_room_id, criada_por, max_participantes, link_externo)
+                   VALUES ($1, $2, $3, $4, $5) RETURNING id""",
+                req.nome, room_id, str(usuario["id"]), req.max_participantes, link_meet,
             )
             sala_id_db = str(row["id"])
         except Exception as exc:
@@ -51,7 +56,9 @@ async def criar_sala(req: CriarSalaReq, usuario=Depends(get_usuario_atual)):
     return {
         "sala_id": room_id,
         "db_id": sala_id_db,
-        "url": f"https://meet.jit.si/{room_id}",
+        "jitsi_room_id": room_id,
+        "url": link_meet or f"https://meet.jit.si/{room_id}",
+        "provedor": "google_meet" if link_meet else "jitsi",
         "nome": req.nome,
         "criada_por": usuario["nome"],
         "max_participantes": req.max_participantes,
@@ -71,7 +78,7 @@ async def listar_salas(usuario=Depends(get_usuario_atual)):
                     WHERE eu.usuario_id = $1 AND d.papel = 'docente'))"""
         args = [] if usuario["role"] == "admin" else [usuario["id"]]
         rows = await pool.fetch(
-            f"""SELECT s.id, s.nome, s.jitsi_room_id, s.max_participantes, s.ativa, s.created_at,
+            f"""SELECT s.id, s.nome, s.jitsi_room_id, s.link_externo, s.max_participantes, s.ativa, s.created_at,
                       u.nome AS criada_por_nome
                FROM salas_mentoria s
                LEFT JOIN usuarios u ON u.id = s.criada_por
@@ -90,8 +97,30 @@ async def listar_salas(usuario=Depends(get_usuario_atual)):
         "max_participantes": 12,
         "ativa": True,
         "principal": True,
+        "provedor": "jitsi",
     }
     return [principal] + [
-        {**s, "url": f"https://meet.jit.si/{s['jitsi_room_id']}", "principal": False}
+        {**s, "url": s.get("link_externo") or f"https://meet.jit.si/{s['jitsi_room_id']}",
+         "provedor": "google_meet" if s.get("link_externo") else "jitsi", "principal": False}
         for s in salas
     ]
+
+
+class LinkSalaReq(BaseModel):
+    link_meet: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.patch("/salas/{sala_id}/link")
+async def trocar_link_sala(sala_id: UUID, req: LinkSalaReq, usuario=Depends(get_usuario_atual)):
+    """Quem criou a sala (ou o admin) coloca ou tira o link do Google Meet."""
+    link = normalizar_link_meet(req.link_meet)
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await pool.fetchrow("SELECT criada_por, jitsi_room_id FROM salas_mentoria WHERE id = $1", sala_id)
+    if not row:
+        raise HTTPException(404, "Sala não encontrada")
+    if usuario["role"] != "admin" and str(row["criada_por"]) != str(usuario["id"]):
+        raise HTTPException(403, "Só quem criou a sala pode mudar o link.")
+    await pool.execute("UPDATE salas_mentoria SET link_externo = $2 WHERE id = $1", sala_id, link)
+    return {"url": link or f"https://meet.jit.si/{row['jitsi_room_id']}", "provedor": "google_meet" if link else "jitsi"}
