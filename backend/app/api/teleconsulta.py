@@ -43,7 +43,10 @@ async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(get_usua
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        dt = datetime.fromisoformat(req.data_hora) if req.data_hora else datetime.utcnow()
+        dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00")) if req.data_hora else datetime.utcnow()
+    except ValueError:
+        raise HTTPException(400, "Data e hora inválidas.")
+    try:
         row = await pool.fetchrow(
             """
             INSERT INTO atendimentos_teleconsulta

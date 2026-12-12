@@ -38,11 +38,13 @@ async def _gemini_generate(prompt: str, system: str, max_tokens: int = 2048, jso
             **({"response_mime_type": "application/json"} if json_mode else {}),
         ),
     )
+    if not (response.text or "").strip():
+        raise RuntimeError("Gemini devolveu resposta vazia (possível bloqueio de conteúdo).")
     return response.text
 
 
 async def _ollama_generate(prompt: str, system: str, max_tokens: int = 1024) -> str:
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=3.0)) as client:
         resp = await client.post(
             f"{OLLAMA_URL}/api/generate",
             json={

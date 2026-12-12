@@ -104,18 +104,24 @@ async def criar_relato(req: RelatoCreate, usuario=Depends(get_usuario_atual)):
         raise HTTPException(500, "Erro ao salvar relato")
 
 
+async def _relato_do_usuario(pool, relato_id: str, usuario):
+    try:
+        row = await pool.fetchrow(
+            "SELECT * FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2", relato_id, usuario["id"])
+    except Exception:
+        row = None
+    if not row:
+        raise HTTPException(404, "Relato não encontrado")
+    return row
+
+
 @router.get("/{relato_id}")
 async def buscar_relato(relato_id: str, usuario=Depends(get_usuario_atual)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        row = await pool.fetchrow(
-            "SELECT * FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2",
-            relato_id, usuario["id"],
-        )
-        if not row:
-            raise HTTPException(404, "Relato não encontrado")
+        row = await _relato_do_usuario(pool, relato_id, usuario)
         return dict(row)
     except HTTPException:
         raise
@@ -133,12 +139,7 @@ async def atualizar_relato(relato_id: str, req: RelatoUpdate, usuario=Depends(ge
         raise HTTPException(503, "Banco indisponível")
     try:
         # verifica propriedade
-        exists = await pool.fetchval(
-            "SELECT 1 FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2",
-            relato_id, usuario["id"],
-        )
-        if not exists:
-            raise HTTPException(404, "Relato não encontrado")
+        await _relato_do_usuario(pool, relato_id, usuario)
         updates = {k: v for k, v in req.model_dump().items() if v is not None}
         if not updates:
             return {"status": "sem alterações"}
@@ -170,12 +171,7 @@ async def analisar_relato(relato_id: str, usuario=Depends(get_usuario_atual)):
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        row = await pool.fetchrow(
-            "SELECT * FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2",
-            relato_id, usuario["id"],
-        )
-        if not row:
-            raise HTTPException(404, "Relato não encontrado")
+        row = await _relato_do_usuario(pool, relato_id, usuario)
         relato = dict(row)
         prompt = (
             f"Analise o seguinte relato clínico de forma didática para preparação TEGO:\n\n"
@@ -190,6 +186,9 @@ async def analisar_relato(relato_id: str, usuario=Depends(get_usuario_atual)):
             "Avalie: raciocínio clínico, pontos fortes, lacunas, correlação com diretrizes FEBRASGO."
         )
         analise, fonte = await gerar_resposta(prompt, SYSTEM_RELATO)
+        if fonte == "unavailable":
+            # não apaga a análise anterior com a mensagem de erro
+            raise HTTPException(503, "O serviço de IA está fora do ar agora. Tente de novo em alguns minutos.")
         # Salva análise
         await pool.execute(
             "UPDATE relatos_clinicos SET analise_ia = $1, updated_at = NOW() WHERE id = $2::uuid",
@@ -209,10 +208,13 @@ async def deletar_relato(relato_id: str, usuario=Depends(get_usuario_atual)):
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        result = await pool.execute(
-            "DELETE FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2",
-            relato_id, usuario["id"],
-        )
+        try:
+            result = await pool.execute(
+                "DELETE FROM relatos_clinicos WHERE id = $1::uuid AND usuario_id = $2",
+                relato_id, usuario["id"],
+            )
+        except Exception:
+            result = "DELETE 0"
         if result == "DELETE 0":
             raise HTTPException(404, "Relato não encontrado")
         return {"status": "removido"}

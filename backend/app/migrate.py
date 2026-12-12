@@ -26,6 +26,15 @@ SQL_FILES = [
     "migration_v9_pergunte_ia.sql",                   # página Pergunte à IA (professores)
 ]
 
+# Schemas iniciais escritos sem IF NOT EXISTS: só rodam em banco novo (tabela-sentinela ausente)
+BASE_SCHEMAS = {
+    "schema.sql": "public.medicos",
+    "schema_prenatal.sql": "public.gestacoes",
+    "schema_agenda.sql": "public.agenda_config",
+    "schema_tego.sql": "public.tego_areas",
+    "schema_teleconsulta.sql": "public.teleconsultas",
+}
+
 
 async def run_migrations():
     db_url = os.getenv("DATABASE_URL")
@@ -47,6 +56,10 @@ async def run_migrations():
             sql_path = MODELS_DIR / fname
             if not sql_path.exists():
                 logger.warning("Migration file not found: %s", sql_path)
+                continue
+            sentinela = BASE_SCHEMAS.get(fname)
+            if sentinela and await conn.fetchval("SELECT to_regclass($1) IS NOT NULL", sentinela):
+                logger.info("Skipped %s (já aplicado)", fname)
                 continue
             sql = sql_path.read_text(encoding="utf-8")
             try:

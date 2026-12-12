@@ -40,6 +40,14 @@ export async function proxyTo(prefix: string, req: NextRequest, method: string, 
   }
 }
 
+// Encaminha para um caminho fixo do backend (login, cadastro, Face ID...). Sempre devolve JSON,
+// mesmo quando o servidor cai ou responde fora do formato.
+export async function proxyPath(backendPath: string, req: NextRequest, method: string) {
+  const path = backendPath.replace(/^\/+/, "").split("/").filter(Boolean);
+  const prefix = path.shift() === "api" ? path.shift() ?? "" : "";
+  return proxyTo(prefix, req, method, { params: Promise.resolve({ path }) });
+}
+
 export function makeRoutes(prefix: string) {
   return {
     GET: (req: NextRequest, ctx: Ctx) => proxyTo(prefix, req, "GET", ctx),

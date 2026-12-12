@@ -8,7 +8,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia
 from app.migrate import run_migrations
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+import sys
+
+# Logs no stdout: o Railway marca tudo que sai no stderr como "error", o que escondia os erros reais
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stdout)
+for _nome in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+    _lg = logging.getLogger(_nome)
+    _lg.handlers = []
+    _lg.propagate = True
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("google_genai.models").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 

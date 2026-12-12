@@ -176,7 +176,8 @@ async def criar_usuario(req: CriarUsuarioReq, admin=Depends(require_admin)):
     except Exception as exc:
         if "unique" in str(exc).lower():
             raise HTTPException(status_code=409, detail="Email já cadastrado")
-        raise HTTPException(status_code=400, detail=str(exc))
+        logger.error("Erro ao criar usuário: %s", exc)
+        raise HTTPException(status_code=400, detail="Não foi possível criar o usuário.")
 
 
 # ── Admin: atualizar usuário ─────────────────────────────────────────────────
@@ -216,11 +217,14 @@ async def atualizar_usuario(user_id: UUID, req: AtualizarUsuarioReq, admin=Depen
         sets.append(f"bio = ${len(vals)+1}"); vals.append(req.bio)
     if req.ativo is not None:
         sets.append(f"ativo = ${len(vals)+1}"); vals.append(req.ativo)
+        if req.ativo:
+            # reativar pelo painel libera o acesso de fato (antes ficava "pendente" e sem conseguir entrar)
+            sets.append("cadastro_status = 'aprovado'"); sets.append("email_confirmado = true")
 
     if not sets:
         raise HTTPException(status_code=400, detail="Nenhum campo para atualizar")
 
-    sets.append(f"updated_at = NOW()")
+    sets.append("updated_at = NOW()")
     vals.append(user_id)
     q = f"UPDATE usuarios SET {', '.join(sets)} WHERE id = ${len(vals)}"
     await pool.execute(q, *vals)
@@ -235,9 +239,11 @@ async def alterar_senha(user_id: UUID, req: AtualizarSenhaReq, admin=Depends(req
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
     h = pwd_ctx.hash(req.nova_senha)
-    await pool.execute(
+    r = await pool.execute(
         "UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2", h, user_id
     )
+    if r.endswith(" 0"):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
     return {"mensagem": "Senha atualizada"}
 
 

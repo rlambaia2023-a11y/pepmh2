@@ -91,6 +91,16 @@ async def registrar_aula(req: AulaCreate, usuario=Depends(get_usuario_atual)):
             data = datetime.fromisoformat(req.data_aula.replace("Z", "+00:00"))
         except ValueError:
             raise HTTPException(400, "Data da aula inválida.")
+        import uuid as _uuid
+        ids = []
+        for valor in (req.professor_id, req.sala_id):
+            valor = (valor or "").strip() or None
+            if valor:
+                try:
+                    _uuid.UUID(valor)
+                except ValueError:
+                    raise HTTPException(400, "Professor ou sala inválidos.")
+            ids.append(valor)
         row = await pool.fetchrow(
             """
             INSERT INTO aulas_mentoria
@@ -102,7 +112,7 @@ async def registrar_aula(req: AulaCreate, usuario=Depends(get_usuario_atual)):
             """,
             usuario["id"], req.titulo, req.assunto, req.descricao,
             data, req.duracao_min, req.status,
-            req.professor_id, req.sala_id,
+            ids[0], ids[1],
             req.anotacoes, req.arquivos_url, req.avaliacao,
         )
         return {"id": str(row["id"]), "status": "registrado", "created_at": row["created_at"].isoformat()}

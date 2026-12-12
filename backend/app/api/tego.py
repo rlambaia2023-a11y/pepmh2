@@ -1,6 +1,6 @@
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from app.services.medgemma import gerar_resposta
 from app.services.db import get_pool
@@ -27,9 +27,12 @@ router = APIRouter()
 
 # ── GERAR QUESTÃO ─────────────────────────────────────────────────────────────
 
+DIFICULDADES = ("facil", "medio", "dificil")
+
+
 class GerarQuestaoReq(BaseModel):
     area_id: int
-    topico: Optional[str] = None
+    topico: Optional[str] = Field(default=None, max_length=200)
     dificuldade: str = "medio"
 
 
@@ -79,7 +82,9 @@ def _parsear_questao(texto: str) -> dict:
 async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
-        raise HTTPException(400, f"area_id inválido. Use 1-12.")
+        raise HTTPException(400, "area_id inválido. Use 1-12.")
+    if req.dificuldade not in DIFICULDADES:
+        raise HTTPException(400, "Dificuldade inválida. Use facil, medio ou dificil.")
     # Sem tópico escolhido: sorteia um dos temas mais cobrados da área (dá variedade às questões)
     topico = (req.topico or "").strip()
     if not topico:
@@ -223,15 +228,18 @@ async def listar_areas():
 
 class SimuladoAdaptativoReq(BaseModel):
     desempenho: list[dict]   # [{area_id, taxa_acerto, total}]
-    total_questoes: int = 100
+    total_questoes: int = Field(default=100, ge=1, le=200)
 
 
 @router.post("/simulado/adaptativo")
 async def planejar_simulado_adaptativo(req: SimuladoAdaptativoReq, usuario=Depends(get_usuario_atual)):
-    desempenho = [
-        DesempenhoArea(d["area_id"], d.get("taxa_acerto", 0), d.get("total", 0))
-        for d in req.desempenho
-    ]
+    try:
+        desempenho = [
+            DesempenhoArea(int(d["area_id"]), float(d.get("taxa_acerto", 0)), int(d.get("total", 0)))
+            for d in req.desempenho if int(d.get("area_id", 0)) in AREAS_TEGO
+        ]
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "Desempenho em formato inválido.")
     alocacao = montar_simulado_adaptativo(desempenho, req.total_questoes)
     return {
         "alocacao": [
@@ -250,7 +258,10 @@ class ResultadoReq(BaseModel):
 
 @router.post("/simulado/resultado")
 async def calcular_resultado_simulado(req: ResultadoReq, usuario=Depends(get_usuario_atual)):
-    resultado = calcular_resultado(req.respostas)
+    respostas = [r for r in req.respostas if isinstance(r, dict) and r.get("area_id") is not None]
+    if not respostas:
+        raise HTTPException(400, "Envie as respostas do simulado (com area_id e correta).")
+    resultado = calcular_resultado(respostas)
     prompt = prompt_analise_desempenho(resultado)
     analise, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
 
@@ -259,9 +270,10 @@ async def calcular_resultado_simulado(req: ResultadoReq, usuario=Depends(get_usu
     pool = await get_pool()
     if pool:
         try:
-            total = resultado.get("total_respondidas", 0)
-            acertos = resultado.get("total_acertos", 0)
-            nota = resultado.get("nota_percentual", 0)
+            # calcular_resultado devolve "total", "acertos" e "nota" (antes lia nomes errados e gravava sempre 0)
+            total = resultado.get("total", 0)
+            acertos = resultado.get("acertos", 0)
+            nota = resultado.get("nota", 0)
             row = await pool.fetchrow(
                 """
                 INSERT INTO tego_simulados_v2
@@ -297,7 +309,7 @@ async def calcular_resultado_simulado(req: ResultadoReq, usuario=Depends(get_usu
 
 class GerarCasoReq(BaseModel):
     area_id: int
-    topico: str
+    topico: str = Field(min_length=1, max_length=200)
     dificuldade: str = "medio"
 
 
@@ -306,6 +318,8 @@ async def gerar_caso(req: GerarCasoReq, usuario=Depends(get_usuario_atual)):
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, "area_id inválido.")
+    if req.dificuldade not in DIFICULDADES:
+        raise HTTPException(400, "Dificuldade inválida. Use facil, medio ou dificil.")
     prompt = prompt_gerar_caso_clinico(area, req.topico, req.dificuldade)
     caso, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
     if fonte != "unavailable":
@@ -338,8 +352,8 @@ async def responder_caso(req: ResponderCasoReq, usuario=Depends(get_usuario_atua
 
 class GerarFlashcardsReq(BaseModel):
     area_id: int
-    topico: str
-    quantidade: int = 10
+    topico: str = Field(min_length=1, max_length=200)
+    quantidade: int = Field(default=10, ge=1, le=30)
 
 
 @router.post("/flashcards/gerar")
@@ -435,7 +449,7 @@ async def atualizar_flashcard(req: AtualizarFlashcardReq, usuario=Depends(get_us
 
 class ResumoReq(BaseModel):
     area_id: int
-    topico: str
+    topico: str = Field(min_length=1, max_length=200)
 
 
 @router.post("/resumo")

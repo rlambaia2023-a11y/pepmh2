@@ -35,7 +35,12 @@ except ImportError:
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-SECRET_KEY = os.getenv("JWT_SECRET", "mentoria-tego-dev-secret-change-in-prod")
+SECRET_KEY = os.getenv("JWT_SECRET") or os.getenv("SECRET_KEY") or ""
+if not SECRET_KEY:
+    # Sem segredo configurado: usa um aleatório (logins caem ao reiniciar, mas ninguém forja token)
+    SECRET_KEY = secrets.token_urlsafe(48)
+    logger_ = logging.getLogger(__name__)
+    logger_.error("JWT_SECRET não configurado — usando segredo temporário. Configure JWT_SECRET no Railway.")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 24
 
@@ -63,10 +68,13 @@ async def get_usuario_atual(token: str = Depends(oauth2_scheme)):
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
 
-    row = await pool.fetchrow(
-        "SELECT id, nome, email, role, ativo, bio, avatar_url FROM usuarios WHERE id = $1 AND ativo = true",
-        user_id,
-    )
+    try:
+        row = await pool.fetchrow(
+            "SELECT id, nome, email, role, ativo, bio, avatar_url FROM usuarios WHERE id = $1::uuid AND ativo = true",
+            user_id,
+        )
+    except Exception:
+        row = None
     if not row:
         raise HTTPException(status_code=401, detail="Usuário não encontrado")
     return dict(row)
@@ -233,6 +241,10 @@ async def register(req: RegisterReq):
         raise HTTPException(status_code=400, detail="A senha deve ter pelo menos 6 caracteres.")
     if req.role not in ("aluno", "professor", "mentor"):
         raise HTTPException(status_code=400, detail="Perfil inválido")
+    if len((req.nome or "").strip()) < 2 or len(req.nome) > 200 or len(email_norm) > 254:
+        raise HTTPException(status_code=400, detail="Informe o seu nome completo e um e-mail válido.")
+    if len(req.senha) > 200:
+        raise HTTPException(status_code=400, detail="Senha longa demais.")
 
     existe = await pool.fetchrow(
         "SELECT id, nome, email_confirmado, cadastro_status FROM usuarios WHERE email = $1", email_norm)
@@ -331,16 +343,23 @@ async def reenviar_codigo(req: ReenviarCodigoReq):
 
 @router.post("/token")
 async def login_form(form: OAuth2PasswordRequestForm = Depends()):
+    ch_email = f"e:{form.username.lower().strip()}"
+    if _falhas_recentes(ch_email) >= 8:
+        raise HTTPException(status_code=429, detail="Muitas tentativas de login. Aguarde 15 minutos e tente de novo.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
 
     row = await pool.fetchrow(
-        "SELECT id, nome, email, role, senha_hash, ativo FROM usuarios WHERE email = $1",
+        "SELECT id, nome, email, role, senha_hash, ativo, email_confirmado FROM usuarios WHERE email = $1",
         form.username.lower().strip(),
     )
-    if not row or not row["ativo"] or not pwd_ctx.verify(form.password, row["senha_hash"]):
+    if not row or not pwd_ctx.verify(form.password, row["senha_hash"]):
+        _registrar_falha(ch_email)
         raise HTTPException(status_code=401, detail="Credenciais incorretas")
+    if not row["ativo"] or not row["email_confirmado"]:
+        raise HTTPException(status_code=401, detail="Credenciais incorretas")
+    _FALHAS.pop(ch_email, None)
 
     data = _build_response(dict(row))
     return {"access_token": data["access_token"], "token_type": "bearer"}

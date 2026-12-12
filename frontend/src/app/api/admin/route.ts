@@ -1,20 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-const B = process.env.BACKEND_URL ?? "http://localhost:8000";
+import { NextRequest } from "next/server";
+import { proxyTo } from "@/lib/proxy";
 
-async function proxy(req: NextRequest, method: string) {
-  const path = req.nextUrl.pathname.replace("/api/", "api/");
-  const auth = req.headers.get("authorization") ?? "";
-  const headers: Record<string, string> = { Authorization: auth };
-  let body: string | undefined;
-  if (method !== "GET") {
-    try { body = JSON.stringify(await req.json()); headers["Content-Type"] = "application/json"; }
-    catch { /* no body */ }
-  }
-  const res = await fetch(`${B}/${path}`, { method, headers, body });
-  return NextResponse.json(await res.json(), { status: res.status });
-}
-
-export const GET    = (req: NextRequest) => proxy(req, "GET");
-export const POST   = (req: NextRequest) => proxy(req, "POST");
-export const PATCH  = (req: NextRequest) => proxy(req, "PATCH");
-export const DELETE = (req: NextRequest) => proxy(req, "DELETE");
+const ctx = { params: Promise.resolve({ path: [] as string[] }) };
+export const GET = (req: NextRequest) => proxyTo("admin", req, "GET", ctx);
+export const POST = (req: NextRequest) => proxyTo("admin", req, "POST", ctx);
+export const PATCH = (req: NextRequest) => proxyTo("admin", req, "PATCH", ctx);
+export const DELETE = (req: NextRequest) => proxyTo("admin", req, "DELETE", ctx);
