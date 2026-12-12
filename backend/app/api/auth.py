@@ -7,9 +7,10 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 from pydantic import BaseModel
 
@@ -112,8 +113,33 @@ def _build_response(row: dict) -> dict:
     }
 
 
+# Proteção contra adivinhação de senha: 8 erros por e-mail ou 30 por IP em 15 min bloqueiam por 15 min
+_FALHAS: dict[str, list[float]] = {}
+JANELA_FALHAS_S = 15 * 60
+
+
+def _falhas_recentes(chave: str) -> int:
+    agora = time.time()
+    lst = [t for t in _FALHAS.get(chave, []) if agora - t < JANELA_FALHAS_S]
+    _FALHAS[chave] = lst
+    return len(lst)
+
+
+def _registrar_falha(*chaves: str) -> None:
+    agora = time.time()
+    for k in chaves:
+        _FALHAS.setdefault(k, []).append(agora)
+    if len(_FALHAS) > 5000:          # limpeza simples
+        for k in list(_FALHAS)[:1000]:
+            _FALHAS.pop(k, None)
+
+
 @router.post("/login")
-async def login(req: LoginReq):
+async def login(req: LoginReq, request: Request):
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    ch_email, ch_ip = f"e:{req.email.lower().strip()}", f"i:{ip}"
+    if _falhas_recentes(ch_email) >= 8 or _falhas_recentes(ch_ip) >= 30:
+        raise HTTPException(status_code=429, detail="Muitas tentativas de login. Aguarde 15 minutos e tente de novo.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
@@ -122,10 +148,10 @@ async def login(req: LoginReq):
         "SELECT id, nome, email, role, senha_hash, ativo, cadastro_status, email_confirmado FROM usuarios WHERE email = $1",
         req.email.lower().strip(),
     )
-    if not row:
+    if not row or not pwd_ctx.verify(req.senha, row["senha_hash"]):
+        _registrar_falha(ch_email, ch_ip)
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
-    if not pwd_ctx.verify(req.senha, row["senha_hash"]):
-        raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+    _FALHAS.pop(ch_email, None)
     if not row["email_confirmado"]:
         raise HTTPException(
             status_code=403,

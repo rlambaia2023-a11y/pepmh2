@@ -25,11 +25,48 @@ export default function SalaPage() {
   const [motivo, setMotivo] = useState("");
   const [avisoNotas, setAvisoNotas] = useState("");
   const [linkInvalido, setLinkInvalido] = useState("");
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const jitsiBoxRef = useRef<HTMLDivElement>(null);
+  const jitsiApiRef = useRef<any>(null);
+  const [videoErro, setVideoErro] = useState("");
 
   // URL do Jitsi — em produção vem do backend via /api/teleconsulta/espera
   const jitsiRoom = `pepmh2-${token?.slice(0, 12)}`;
   const jitsiUrl = `https://meet.jit.si/${jitsiRoom}#userInfo.displayName="${isMedico ? "Médico" : "Paciente"}"&config.startWithAudioMuted=false&config.startWithVideoMuted=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_BRAND_WATERMARK=false&interfaceConfig.DEFAULT_REMOTE_DISPLAY_NAME=Paciente`;
+
+  // Videochamada pela API oficial do Jitsi: assim microfone, câmera e chat controlam a chamada de verdade
+  useEffect(() => {
+    if (fase !== "chamada" || !jitsiBoxRef.current) return;
+    let cancelado = false;
+    const iniciar = () => {
+      const W = window as any;
+      if (cancelado || !W.JitsiMeetExternalAPI || !jitsiBoxRef.current) return;
+      const api = new W.JitsiMeetExternalAPI("meet.jit.si", {
+        roomName: jitsiRoom,
+        parentNode: jitsiBoxRef.current,
+        width: "100%", height: "100%",
+        userInfo: { displayName: isMedico ? "Médico" : "Paciente" },
+        configOverwrite: { startWithAudioMuted: false, startWithVideoMuted: false, prejoinPageEnabled: false },
+        interfaceConfigOverwrite: { SHOW_JITSI_WATERMARK: false, SHOW_BRAND_WATERMARK: false, DEFAULT_REMOTE_DISPLAY_NAME: isMedico ? "Paciente" : "Médico" },
+      });
+      jitsiApiRef.current = api;
+      api.addListener("audioMuteStatusChanged", (e: any) => setMicAtivo(!e.muted));
+      api.addListener("videoMuteStatusChanged", (e: any) => setCamAtiva(!e.muted));
+      api.addListener("incomingMessage", (e: any) =>
+        setChat((c) => [...c, { role: isMedico ? "paciente" : "medico", texto: String(e.message || ""), ts: new Date().toISOString() }]));
+      api.addListener("readyToClose", () => setFase("encerrada"));
+    };
+    const W = window as any;
+    if (W.JitsiMeetExternalAPI) iniciar();
+    else {
+      const sc = document.createElement("script");
+      sc.src = "https://meet.jit.si/external_api.js";
+      sc.async = true;
+      sc.onload = iniciar;
+      sc.onerror = () => setVideoErro("Não consegui carregar o vídeo aqui. Use o botão “Abrir em nova aba”.");
+      document.body.appendChild(sc);
+    }
+    return () => { cancelado = true; try { jitsiApiRef.current?.dispose(); } catch {} jitsiApiRef.current = null; };
+  }, [fase, jitsiRoom, isMedico]);
 
   // Simulação: médico inicia sala automaticamente
   useEffect(() => {
@@ -75,6 +112,12 @@ export default function SalaPage() {
 
   function enviarChat() {
     if (!chatInput.trim()) return;
+    const api = jitsiApiRef.current;
+    if (!api) {
+      setChat((c) => [...c, { role: "sistema", texto: "O chat funciona depois que a videochamada abre.", ts: new Date().toISOString() }]);
+      return;
+    }
+    try { api.executeCommand("sendChatMessage", chatInput); } catch {}
     setChat((c) => [...c, { role: isMedico ? "medico" : "paciente", texto: chatInput, ts: new Date().toISOString() }]);
     setChatInput("");
   }
@@ -212,21 +255,20 @@ export default function SalaPage() {
 
         {/* Videochamada */}
         {fase === "chamada" && (
-          <div className="flex-1 flex overflow-hidden">
-            {/* Iframe Jitsi */}
-            <div className="flex-1 relative bg-black">
-              <iframe
-                ref={iframeRef}
-                src={jitsiUrl}
-                allow="camera; microphone; fullscreen; display-capture; autoplay"
-                className="w-full h-full border-0"
-                title="Teleconsulta PEPMH2"
-              />
+          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+            {/* Vídeo Jitsi */}
+            <div className="flex-1 relative bg-black min-h-[55vh]">
+              <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta PEPMH2" />
+              {videoErro && <div className="absolute top-14 left-3 right-3 bg-amber-100 text-amber-900 text-sm rounded-lg p-2">{videoErro}</div>}
+              <a href={jitsiUrl} target="_blank" rel="noreferrer"
+                 className="absolute top-3 right-3 bg-slate-900/80 text-white text-xs rounded-lg px-3 py-1.5">
+                Abrir em nova aba ↗
+              </a>
 
               {/* Controles flutuantes */}
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 bg-slate-900/80 backdrop-blur rounded-2xl px-4 py-2">
                 <button
-                  onClick={() => setMicAtivo(!micAtivo)}
+                  onClick={() => jitsiApiRef.current?.executeCommand("toggleAudio")}
                   className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${
                     micAtivo ? "bg-slate-700 hover:bg-slate-600" : "bg-red-600 hover:bg-red-500"
                   }`}
@@ -234,7 +276,7 @@ export default function SalaPage() {
                   {micAtivo ? "🎤" : "🔇"}
                 </button>
                 <button
-                  onClick={() => setCamAtiva(!camAtiva)}
+                  onClick={() => jitsiApiRef.current?.executeCommand("toggleVideo")}
                   className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${
                     camAtiva ? "bg-slate-700 hover:bg-slate-600" : "bg-red-600 hover:bg-red-500"
                   }`}
@@ -251,7 +293,7 @@ export default function SalaPage() {
             </div>
 
             {/* Painel lateral */}
-            <div className="w-72 bg-slate-800 border-l border-slate-700 flex flex-col">
+            <div className="w-full md:w-72 h-64 md:h-auto bg-slate-800 border-t md:border-t-0 md:border-l border-slate-700 flex flex-col">
               {/* Chat */}
               <div className="flex-1 flex flex-col overflow-hidden">
                 <div className="px-3 py-2 border-b border-slate-700 text-xs text-slate-400 font-medium">

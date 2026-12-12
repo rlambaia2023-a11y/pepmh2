@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Greeting from "@/components/Greeting";
+import InicioPainel from "@/components/InicioPainel";
 
 /* SVG icon helper */
 function Ic({ children, size = 22, cls = "" }: {
@@ -26,19 +27,6 @@ function ActionBtn({ href, label, children }: { href: string; label: string; chi
       {children}
       <span>{label}</span>
     </Link>
-  );
-}
-
-/* KPI card with colored left border */
-function KpiCard({ label, value, sub, color = "" }: {
-  label: string; value: React.ReactNode; sub?: string; color?: string;
-}) {
-  return (
-    <div className={`kpi-card${color ? " " + color : ""}`}>
-      <div className="kpi-label">{label}</div>
-      <div className="kpi-value">{value}</div>
-      {sub && <div className="tiny muted" style={{ marginTop: 2 }}>{sub}</div>}
-    </div>
   );
 }
 
@@ -70,50 +58,7 @@ export default function Home() {
         </ActionBtn>
       </div>
 
-      {/* ── Linha do meio: Próximo paciente (larga) + KPI 2×2 (estreita) ── */}
-      <div className="dash-mid">
-        {/* Próximo paciente */}
-        <div className="card dash-next">
-          <div className="section-title">
-            Próximo paciente
-            <Link href="/agenda">Ver agenda</Link>
-          </div>
-          <div className="dash-next-empty">
-            {/* silhouette SVG igual ao original */}
-            <svg viewBox="0 0 60 60" width={56} height={56} fill="none">
-              <circle cx="30" cy="22" r="12" stroke="var(--brand-100)" strokeWidth="2.5"/>
-              <path d="M6 54c0-13.255 10.745-24 24-24s24 10.745 24 24" stroke="var(--brand-100)" strokeWidth="2.5" strokeLinecap="round"/>
-            </svg>
-            <p className="muted small" style={{ margin: "10px 0 14px" }}>
-              Nenhum próximo paciente para hoje.
-            </p>
-            <Link href="/agenda" className="btn primary sm">Agendar</Link>
-          </div>
-        </div>
-
-        {/* KPI 2×2 — igual ao screenshot */}
-        <div className="kpi-grid">
-          <KpiCard label="Consultas hoje" value="0" sub="0 confirmadas" />
-          <KpiCard label="IA clínica" value={<span style={{color:"var(--ok)"}}>Ativa</span>} sub="Gemini · Claude" color="ok" />
-          <KpiCard label="Pré-natal ativos" value="—" sub="cadastre pacientes" color="accent" />
-          <KpiCard label="TEGO questões" value="∞" sub="banco disponível" color="warn" />
-        </div>
-      </div>
-
-      {/* ── Linha inferior: Agenda de hoje + Retornos próximos ── */}
-      <div className="dash-bot">
-        <div className="card">
-          <div className="section-title">
-            Agenda de hoje
-            <Link href="/agenda">Ver agenda</Link>
-          </div>
-          <div className="dash-empty-msg">Agenda livre hoje.</div>
-        </div>
-        <div className="card">
-          <div className="section-title">Retornos próximos</div>
-          <div className="dash-empty-msg">Nenhum retorno nos próximos 7 dias.</div>
-        </div>
-      </div>
+      <InicioPainel />
     </>
   );
 }

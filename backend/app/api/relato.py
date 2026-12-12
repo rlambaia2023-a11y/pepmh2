@@ -71,8 +71,15 @@ async def listar_relatos(usuario=Depends(get_usuario_atual)):
         raise HTTPException(500, "Erro ao buscar relatos")
 
 
+STATUS_RELATO = {"rascunho", "publicado", "arquivado"}
+
+
 @router.post("/")
 async def criar_relato(req: RelatoCreate, usuario=Depends(get_usuario_atual)):
+    if req.status not in STATUS_RELATO:
+        raise HTTPException(400, f"Status inválido. Use: {sorted(STATUS_RELATO)}")
+    if not req.titulo.strip() or not req.apresentacao.strip():
+        raise HTTPException(400, "Título e apresentação são obrigatórios.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
@@ -119,6 +126,8 @@ async def buscar_relato(relato_id: str, usuario=Depends(get_usuario_atual)):
 
 @router.patch("/{relato_id}")
 async def atualizar_relato(relato_id: str, req: RelatoUpdate, usuario=Depends(get_usuario_atual)):
+    if req.status is not None and req.status not in STATUS_RELATO:
+        raise HTTPException(400, f"Status inválido. Use: {sorted(STATUS_RELATO)}")
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")

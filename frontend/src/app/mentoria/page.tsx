@@ -118,6 +118,7 @@ export default function MentoriaPage() {
             background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '.5rem',
             padding: '.6rem 1rem', marginTop: '.75rem', fontSize: '.8rem', color: '#16a34a',
           }}>
+            <a href={salaAtiva.url} target="_blank" rel="noreferrer" className="btn primary sm" style={{ marginRight: '.75rem' }}>Abrir em nova aba ↗</a>
             🔗 Link da sala: <a href={salaAtiva.url} target="_blank" rel="noreferrer" style={{ color: '#c73b82' }}>{salaAtiva.url}</a>
             <span style={{ color: '#666', marginLeft: '.5rem' }}>— copie e compartilhe com os participantes</span>
           </div>

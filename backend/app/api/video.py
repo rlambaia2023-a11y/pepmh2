@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
@@ -14,8 +14,8 @@ SALA_PRINCIPAL = "MentoriaTEGO-Principal-2026"
 
 
 class CriarSalaReq(BaseModel):
-    nome: str = "Sala de Mentoria"
-    max_participantes: int = 12
+    nome: str = Field(default="Sala de Mentoria", min_length=1, max_length=120)
+    max_participantes: int = Field(default=12, ge=2, le=100)
 
 
 @router.get("/sala-principal")
@@ -63,14 +63,21 @@ async def listar_salas(usuario=Depends(get_usuario_atual)):
     pool = await get_pool()
     salas = []
     if pool:
+        # Admin vê todas; os demais veem as salas que criaram e as dos mentores das suas turmas
+        filtro = "" if usuario["role"] == "admin" else """
+               AND (s.criada_por = $1 OR s.criada_por IN (
+                    SELECT d.usuario_id FROM turma_membros d
+                    JOIN turma_membros eu ON eu.turma_id = d.turma_id
+                    WHERE eu.usuario_id = $1 AND d.papel = 'docente'))"""
+        args = [] if usuario["role"] == "admin" else [usuario["id"]]
         rows = await pool.fetch(
-            """SELECT s.id, s.nome, s.jitsi_room_id, s.max_participantes, s.ativa, s.created_at,
+            f"""SELECT s.id, s.nome, s.jitsi_room_id, s.max_participantes, s.ativa, s.created_at,
                       u.nome AS criada_por_nome
                FROM salas_mentoria s
                LEFT JOIN usuarios u ON u.id = s.criada_por
-               WHERE s.ativa = true
+               WHERE s.ativa = true {filtro}
                ORDER BY s.created_at DESC
-               LIMIT 20"""
+               LIMIT 30""", *args
         )
         salas = [dict(r) for r in rows]
 

@@ -76,22 +76,34 @@ export default function AdminPage() {
   }
 
   async function toggleAtivo(u: Usuario) {
-    await fetch(`/api/admin/usuarios/${u.id}`, {
-      method: 'PATCH',
-      headers: { ...h(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ativo: !u.ativo }),
-    });
+    setMsg('');
+    try {
+      const res = await fetch(`/api/admin/usuarios/${u.id}`, {
+        method: 'PATCH',
+        headers: { ...h(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ativo: !u.ativo }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setMsg(`❌ ${data.detail || 'Não foi possível alterar o usuário.'}`);
+      }
+    } catch { setMsg('❌ Erro de conexão'); }
     await carregar();
   }
 
   async function salvarSenha() {
     if (!senhaModal || !novaSenha) return;
-    await fetch(`/api/admin/usuarios/${senhaModal.id}/senha`, {
-      method: 'PATCH',
-      headers: { ...h(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nova_senha: novaSenha }),
-    });
-    setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada!');
+    if (novaSenha.length < 6) { setMsg('❌ A senha deve ter pelo menos 6 caracteres.'); return; }
+    try {
+      const res = await fetch(`/api/admin/usuarios/${senhaModal.id}/senha`, {
+        method: 'PATCH',
+        headers: { ...h(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nova_senha: novaSenha }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setMsg(`❌ ${data.detail || 'Não foi possível alterar a senha.'}`); return; }
+      setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada!');
+    } catch { setMsg('❌ Erro de conexão'); }
   }
 
   async function decidir(u: Usuario, acao: 'aprovar' | 'rejeitar') {
@@ -177,7 +189,7 @@ export default function AdminPage() {
               <div key={k}>
                 <label style={{ fontSize: '.82rem', fontWeight: 600, color: '#444', display: 'block', marginBottom: '.35rem' }}>{l}</label>
                 <input
-                  type={t} required value={(form as any)[k]} placeholder={p}
+                  type={t} required minLength={k === 'senha' ? 6 : undefined} value={(form as any)[k]} placeholder={p}
                   onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
                   style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none' }}
                 />

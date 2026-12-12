@@ -67,14 +67,30 @@ async def listar_aulas(usuario=Depends(get_usuario_atual)):
         raise HTTPException(500, "Erro ao buscar aulas")
 
 
+STATUS_AULA = {"agendada", "assistida", "perdida", "cancelada"}
+
+
+def _validar_aula(status: Optional[str], avaliacao: Optional[int]) -> None:
+    if status is not None and status not in STATUS_AULA:
+        raise HTTPException(400, f"Status inválido. Use: {sorted(STATUS_AULA)}")
+    if avaliacao is not None and not (1 <= avaliacao <= 5):
+        raise HTTPException(400, "A avaliação vai de 1 a 5.")
+
+
 @router.post("/aulas")
 async def registrar_aula(req: AulaCreate, usuario=Depends(get_usuario_atual)):
     """Registra uma aula assistida ou agendada para o usuário."""
+    _validar_aula(req.status, req.avaliacao)
+    if not req.titulo.strip():
+        raise HTTPException(400, "Informe o título da aula.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        data = datetime.fromisoformat(req.data_aula)
+        try:
+            data = datetime.fromisoformat(req.data_aula.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(400, "Data da aula inválida.")
         row = await pool.fetchrow(
             """
             INSERT INTO aulas_mentoria
@@ -90,6 +106,8 @@ async def registrar_aula(req: AulaCreate, usuario=Depends(get_usuario_atual)):
             req.anotacoes, req.arquivos_url, req.avaliacao,
         )
         return {"id": str(row["id"]), "status": "registrado", "created_at": row["created_at"].isoformat()}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Erro ao registrar aula: %s", exc)
         raise HTTPException(500, "Erro ao salvar aula")
@@ -98,15 +116,19 @@ async def registrar_aula(req: AulaCreate, usuario=Depends(get_usuario_atual)):
 @router.patch("/aulas/{aula_id}")
 async def atualizar_aula(aula_id: str, req: AulaUpdate, usuario=Depends(get_usuario_atual)):
     """Atualiza dados de uma aula do usuário."""
+    _validar_aula(req.status, req.avaliacao)
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
         # verifica propriedade
-        row = await pool.fetchrow(
-            "SELECT id FROM aulas_mentoria WHERE id = $1::uuid AND usuario_id = $2",
-            aula_id, usuario["id"],
-        )
+        try:
+            row = await pool.fetchrow(
+                "SELECT id FROM aulas_mentoria WHERE id = $1::uuid AND usuario_id = $2",
+                aula_id, usuario["id"],
+            )
+        except Exception:
+            row = None
         if not row:
             raise HTTPException(404, "Aula não encontrada")
         updates = {k: v for k, v in req.model_dump().items() if v is not None}
@@ -132,10 +154,13 @@ async def deletar_aula(aula_id: str, usuario=Depends(get_usuario_atual)):
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        result = await pool.execute(
-            "DELETE FROM aulas_mentoria WHERE id = $1::uuid AND usuario_id = $2",
-            aula_id, usuario["id"],
-        )
+        try:
+            result = await pool.execute(
+                "DELETE FROM aulas_mentoria WHERE id = $1::uuid AND usuario_id = $2",
+                aula_id, usuario["id"],
+            )
+        except Exception:
+            result = "DELETE 0"
         if result == "DELETE 0":
             raise HTTPException(404, "Aula não encontrada")
         return {"status": "removido"}

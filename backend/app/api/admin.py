@@ -1,4 +1,5 @@
 import asyncio
+from uuid import UUID
 import logging
 import os
 from typing import Optional
@@ -75,7 +76,7 @@ async def listar_usuarios(filtro: Optional[str] = None, admin=Depends(require_ad
 
 
 @router.post("/usuarios/{user_id}/aprovar")
-async def aprovar_usuario(user_id: str, admin=Depends(require_admin)):
+async def aprovar_usuario(user_id: UUID, admin=Depends(require_admin)):
     """Aprova um cadastro pendente — ativa o usuário."""
     pool = await get_pool()
     if not pool:
@@ -94,11 +95,12 @@ async def aprovar_usuario(user_id: str, admin=Depends(require_admin)):
 
 
 @router.post("/usuarios/{user_id}/rejeitar")
-async def rejeitar_usuario(user_id: str, admin=Depends(require_admin)):
+async def rejeitar_usuario(user_id: UUID, admin=Depends(require_admin)):
     """Rejeita (e desativa) um cadastro pendente."""
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
+    await _proteger_admin(pool, admin, user_id, True)
     row = await pool.fetchrow("SELECT id, nome, email FROM usuarios WHERE id=$1", user_id)
     if not row:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
@@ -113,7 +115,7 @@ async def rejeitar_usuario(user_id: str, admin=Depends(require_admin)):
 
 
 @router.get("/usuarios/{user_id}")
-async def obter_usuario(user_id: str, admin=Depends(require_admin)):
+async def obter_usuario(user_id: UUID, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
@@ -140,6 +142,10 @@ async def teste_email(admin=Depends(require_admin)):
 
 @router.post("/usuarios")
 async def criar_usuario(req: CriarUsuarioReq, admin=Depends(require_admin)):
+    if len(req.senha or "") < 6:
+        raise HTTPException(status_code=400, detail="A senha deve ter pelo menos 6 caracteres.")
+    if not req.nome.strip() or "@" not in req.email:
+        raise HTTPException(status_code=400, detail="Informe nome e e-mail válidos.")
     if req.role not in ROLES_VALIDOS:
         raise HTTPException(status_code=400, detail=f"Role inválido. Use: {ROLES_VALIDOS}")
 
@@ -175,11 +181,29 @@ async def criar_usuario(req: CriarUsuarioReq, admin=Depends(require_admin)):
 
 # ── Admin: atualizar usuário ─────────────────────────────────────────────────
 
+async def _proteger_admin(pool, admin, user_id: str, perde_admin: bool) -> None:
+    """Impede o admin de se trancar fora e o sistema de ficar sem nenhum admin ativo."""
+    if not perde_admin:
+        return
+    if str(admin["id"]) == str(user_id):
+        raise HTTPException(status_code=400, detail="Você não pode desativar nem tirar o perfil de admin da sua própria conta.")
+    try:
+        alvo = await pool.fetchrow("SELECT role, ativo FROM usuarios WHERE id = $1::uuid", user_id)
+    except Exception:
+        alvo = None
+    if alvo and alvo["role"] == "admin" and alvo["ativo"]:
+        n = await pool.fetchval("SELECT COUNT(*) FROM usuarios WHERE role = 'admin' AND ativo = true")
+        if n <= 1:
+            raise HTTPException(status_code=400, detail="Este é o único administrador ativo.")
+
+
 @router.patch("/usuarios/{user_id}")
-async def atualizar_usuario(user_id: str, req: AtualizarUsuarioReq, admin=Depends(require_admin)):
+async def atualizar_usuario(user_id: UUID, req: AtualizarUsuarioReq, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
+    await _proteger_admin(pool, admin, user_id,
+                          (req.ativo is False) or (req.role is not None and req.role != "admin"))
 
     sets, vals = [], []
     if req.nome is not None:
@@ -204,7 +228,9 @@ async def atualizar_usuario(user_id: str, req: AtualizarUsuarioReq, admin=Depend
 
 
 @router.patch("/usuarios/{user_id}/senha")
-async def alterar_senha(user_id: str, req: AtualizarSenhaReq, admin=Depends(require_admin)):
+async def alterar_senha(user_id: UUID, req: AtualizarSenhaReq, admin=Depends(require_admin)):
+    if len(req.nova_senha or "") < 6:
+        raise HTTPException(status_code=400, detail="A senha deve ter pelo menos 6 caracteres.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
@@ -216,10 +242,11 @@ async def alterar_senha(user_id: str, req: AtualizarSenhaReq, admin=Depends(requ
 
 
 @router.delete("/usuarios/{user_id}")
-async def desativar_usuario(user_id: str, admin=Depends(require_admin)):
+async def desativar_usuario(user_id: UUID, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
+    await _proteger_admin(pool, admin, user_id, True)
     await pool.execute(
         "UPDATE usuarios SET ativo = false, updated_at = NOW() WHERE id = $1", user_id
     )

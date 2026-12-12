@@ -82,3 +82,29 @@ Para cada um: justificativa, exames confirmatórios e conduta inicial.
 """
     resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
     return {"resultado": resultado, "fonte": fonte}
+
+
+# ── PAINEL DA PÁGINA INICIAL ──────────────────────────────────────────────────
+
+@router.get("/painel")
+async def painel_inicio(usuario=Depends(get_usuario_atual)):
+    """Números reais para a página inicial (sem chamar a IA)."""
+    import os
+    from app.services.db import get_pool
+    provedores = [n for n, v in (("Gemini", "GOOGLE_API_KEY"), ("Claude", "ANTHROPIC_API_KEY")) if os.getenv(v)]
+    out = {"ia_ativa": bool(provedores), "ia_provedores": provedores, "tego_questoes": None, "prenatal_ativos": None}
+    pool = await get_pool()
+    if not pool:
+        return out
+    try:
+        out["tego_questoes"] = await pool.fetchval("SELECT COUNT(*) FROM tego_questoes")
+    except Exception:
+        pass
+    try:
+        out["prenatal_ativos"] = await pool.fetchval(
+            """SELECT COUNT(DISTINCT COALESCE(NULLIF(lower(trim(paciente_nome)), ''), id::text))
+               FROM consultas_prenatal_usuario
+               WHERE usuario_id = $1 AND data_consulta > NOW() - INTERVAL '60 days'""", usuario["id"])
+    except Exception:
+        pass
+    return out
