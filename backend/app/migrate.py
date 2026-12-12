@@ -36,8 +36,8 @@ BASE_SCHEMAS = {
 }
 
 
-async def run_migrations():
-    db_url = os.getenv("DATABASE_URL")
+async def run_migrations(db_url: str | None = None):
+    db_url = db_url or os.getenv("DATABASE_URL")
     if not db_url:
         logger.warning("DATABASE_URL not set — skipping migrations")
         return

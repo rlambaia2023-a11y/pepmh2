@@ -53,8 +53,29 @@ async def _seed_admin():
     logger.info("Usuário admin criado: %s", master_email)
 
 
+async def _trocar_para_banco_novo():
+    """NOVO_DATABASE_URL: copia os dados uma única vez e passa a usar o banco novo (com disco e backup)."""
+    novo = os.getenv("NOVO_DATABASE_URL", "").strip()
+    antigo = os.getenv("DATABASE_URL", "").strip()
+    if not novo or novo == antigo:
+        return
+    from app.services import migracao_banco
+    try:
+        if await migracao_banco.ja_migrado(novo):
+            logger.info("Banco novo já migrado — usando o banco novo.")
+            os.environ["DATABASE_URL"] = novo
+            return
+        await run_migrations(novo)          # cria as tabelas no banco novo
+        if antigo and await migracao_banco.copiar(antigo, novo):
+            os.environ["DATABASE_URL"] = novo
+            logger.info("Sistema passou a usar o banco novo.")
+    except Exception as exc:
+        logger.error("Não foi possível usar o banco novo (continua no antigo): %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await _trocar_para_banco_novo()
     await run_migrations()
     await _seed_admin()
     yield
