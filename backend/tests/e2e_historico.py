@@ -1,6 +1,5 @@
 # Teste ponta a ponta do histórico (aluno/professor/mentor/admin).
 # Rodar com o backend em http://localhost:8077, banco vazio, MASTER_EMAIL=admin@teste.com MASTER_SENHA=Admin123.
-# Usa psql (host /tmp, porta 5433) para semear questões de teste.
 import httpx, subprocess, sys
 B="http://localhost:8077"; c=httpx.Client(base_url=B, timeout=30)
 ok=fail=0
@@ -77,7 +76,9 @@ check("professor vê sala criada", d.get("salas_criadas")==1, d)
 check("professor vê 2 alunos atendidos", d.get("alunos_atendidos")==2 and d.get("presencas_recebidas")==2, d)
 check("mentor tem bloco de docência", "docencia" in c.get("/api/historico/me",headers=mentor).json())
 
-print("6) Visão do professor/mentor sobre os alunos")
+print("6) Visão do professor/mentor sobre os alunos (via turma)")
+t=c.post("/api/turmas/",headers=mentor,json={"nome":"Turma teste"}).json()
+for hh in (ana,beto,prof): c.post("/api/turmas/entrar",headers=hh,json={"codigo":t["codigo"]})
 for nome,hh in (("professor",prof),("mentor",mentor),("admin",adm)):
     r=c.get("/api/historico/alunos",headers=hh)
     check(f"{nome} lista alunos", r.status_code==200 and len(r.json()["alunos"])==2, r.text[:200])

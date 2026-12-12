@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
 from app.services.historico import (
-    ROLES_DOCENTES, lista_alunos, registrar_atividade, resumo_usuario,
+    ROLES_DOCENTES, lista_alunos, pode_ver_aluno, registrar_atividade, resumo_usuario,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,12 +48,17 @@ async def meu_historico(usuario=Depends(get_usuario_atual)):
 
 
 @router.get("/alunos")
-async def alunos(usuario=Depends(_exigir_docente)):
+async def alunos(turma_id: Optional[str] = None, usuario=Depends(_exigir_docente)):
     pool = await _pool_ou_503()
-    return {"alunos": await lista_alunos(pool)}
+    try:
+        return {"alunos": await lista_alunos(pool, usuario, turma_id)}
+    except Exception as exc:
+        if turma_id and "uuid" in str(exc).lower():
+            raise HTTPException(404, "Turma não encontrada")
+        raise
 
 
-async def _aluno_ou_404(pool, aluno_id: str):
+async def _aluno_ou_404(pool, aluno_id: str, viewer: Optional[dict] = None):
     try:
         row = await pool.fetchrow(
             "SELECT id, nome, email, role, created_at FROM usuarios WHERE id = $1::uuid", aluno_id
@@ -62,13 +67,15 @@ async def _aluno_ou_404(pool, aluno_id: str):
         row = None
     if not row:
         raise HTTPException(404, "Aluno não encontrado")
+    if viewer is not None and not await pode_ver_aluno(pool, viewer, row["id"]):
+        raise HTTPException(403, "Este aluno não está em nenhuma das suas turmas.")
     return row
 
 
 @router.get("/alunos/{aluno_id}")
 async def historico_aluno(aluno_id: str, usuario=Depends(_exigir_docente)):
     pool = await _pool_ou_503()
-    aluno = await _aluno_ou_404(pool, aluno_id)
+    aluno = await _aluno_ou_404(pool, aluno_id, usuario)
     dados = await resumo_usuario(pool, aluno["id"], "aluno")
     anot = await _listar_anotacoes(pool, aluno["id"])
     return {
@@ -92,7 +99,7 @@ async def _listar_anotacoes(pool, aluno_id):
 @router.get("/alunos/{aluno_id}/anotacoes")
 async def anotacoes(aluno_id: str, usuario=Depends(_exigir_docente)):
     pool = await _pool_ou_503()
-    aluno = await _aluno_ou_404(pool, aluno_id)
+    aluno = await _aluno_ou_404(pool, aluno_id, usuario)
     return {"anotacoes": await _listar_anotacoes(pool, aluno["id"])}
 
 
@@ -103,7 +110,7 @@ class AnotacaoReq(BaseModel):
 @router.post("/alunos/{aluno_id}/anotacoes")
 async def nova_anotacao(aluno_id: str, req: AnotacaoReq, usuario=Depends(_exigir_docente)):
     pool = await _pool_ou_503()
-    aluno = await _aluno_ou_404(pool, aluno_id)
+    aluno = await _aluno_ou_404(pool, aluno_id, usuario)
     row = await pool.fetchrow(
         "INSERT INTO mentoria_anotacoes (aluno_id, autor_id, texto) VALUES ($1, $2, $3) RETURNING id, created_at",
         aluno["id"], usuario["id"], req.texto.strip(),

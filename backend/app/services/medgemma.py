@@ -21,7 +21,7 @@ _MSG_UNAVAILABLE = (
 )
 
 
-async def _gemini_generate(prompt: str, system: str) -> str:
+async def _gemini_generate(prompt: str, system: str, max_tokens: int = 2048, json_mode: bool = False) -> str:
     """Google AI Studio — usa google.genai SDK (substitui google.generativeai deprecado)."""
     if not GOOGLE_API_KEY:
         raise RuntimeError("GOOGLE_API_KEY não configurado.")
@@ -33,14 +33,15 @@ async def _gemini_generate(prompt: str, system: str) -> str:
         contents=prompt,
         config=types.GenerateContentConfig(
             system_instruction=system,
-            temperature=0.2,
-            max_output_tokens=2048,
+            temperature=0.4 if json_mode else 0.2,
+            max_output_tokens=max_tokens,
+            **({"response_mime_type": "application/json"} if json_mode else {}),
         ),
     )
     return response.text
 
 
-async def _ollama_generate(prompt: str, system: str) -> str:
+async def _ollama_generate(prompt: str, system: str, max_tokens: int = 1024) -> str:
     async with httpx.AsyncClient(timeout=120.0) as client:
         resp = await client.post(
             f"{OLLAMA_URL}/api/generate",
@@ -49,7 +50,7 @@ async def _ollama_generate(prompt: str, system: str) -> str:
                 "prompt": prompt,
                 "system": system,
                 "stream": False,
-                "options": {"temperature": 0.2, "num_predict": 1024},
+                "options": {"temperature": 0.2, "num_predict": max_tokens},
             },
         )
         resp.raise_for_status()
@@ -75,21 +76,21 @@ async def _claude_generate(prompt: str, system: str) -> str:
     raise RuntimeError(f"Sem TextBlock na resposta Claude. Blocos: {tipos}")
 
 
-async def gerar_resposta(prompt: str, system: str) -> tuple[str, str]:
+async def gerar_resposta(prompt: str, system: str, max_tokens: int = 2048, json_mode: bool = False) -> tuple[str, str]:
     """
     Retorna (texto_resposta, fonte) onde fonte é 'gemini', 'ollama', 'claude' ou 'unavailable'.
     Nunca lança exceção — faz fallback gracioso para mensagem estruturada.
     """
     # 1. Google AI Studio — Gemma 2 cloud (funciona em celular, sem instalação)
     try:
-        texto = await _gemini_generate(prompt, system)
+        texto = await _gemini_generate(prompt, system, max_tokens, json_mode)
         return texto, "gemini"
     except Exception as e:
         logger.warning("Gemini indisponível: %s", e)
 
     # 2. Ollama local (fallback para uso offline em desktop)
     try:
-        texto = await _ollama_generate(prompt, system)
+        texto = await _ollama_generate(prompt, system, max_tokens)
         return texto, "ollama"
     except Exception:
         pass

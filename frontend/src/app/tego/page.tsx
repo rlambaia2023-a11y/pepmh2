@@ -8,8 +8,11 @@ import { TegoCasoClinico } from "@/components/tego/TegoCasoClinico";
 import { TegoFlashcards } from "@/components/tego/TegoFlashcards";
 import { TegoResumo } from "@/components/tego/TegoResumo";
 import { TegoDashboard } from "@/components/tego/TegoDashboard";
+import { TegoSimuladoCompleto } from "@/components/tego/TegoSimuladoCompleto";
+import { TegoCronograma, type DestinoCronograma } from "@/components/tego/TegoCronograma";
+import { useRouter } from "next/navigation";
 
-type Tab = "dashboard" | "simulador" | "casos" | "flashcards" | "resumos";
+type Tab = "dashboard" | "cronograma" | "simulador" | "casos" | "flashcards" | "resumos";
 
 const TABS: { id: Tab; label: string; emoji: string; svg: React.ReactNode }[] = [
   {
@@ -23,6 +26,19 @@ const TABS: { id: Tab; label: string; emoji: string; svg: React.ReactNode }[] = 
         <rect x="14" y="3" width="7" height="7" rx="1"/>
         <rect x="3" y="14" width="7" height="7" rx="1"/>
         <rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>
+    ),
+  },
+  {
+    id: "cronograma",
+    label: "Plano",
+    emoji: "🗓️",
+    svg: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+        strokeLinecap="round" strokeLinejoin="round" width={22} height={22}>
+        <rect x="3" y="4" width="18" height="18" rx="2"/>
+        <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+        <line x1="3" y1="10" x2="21" y2="10"/><polyline points="8 15 11 18 16 13"/>
       </svg>
     ),
   },
@@ -81,6 +97,18 @@ const TABS: { id: Tab; label: string; emoji: string; svg: React.ReactNode }[] = 
 export default function TegoPage() {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [hist, setHist] = useState<Historico | null>(null);
+  const [modoSimulado, setModoSimulado] = useState<"avulsa" | "completo">("avulsa");
+  const router = useRouter();
+
+  // Atalhos do cronograma para a aba certa
+  function irPara(destino: DestinoCronograma) {
+    if (destino === "historico") { router.push("/historico"); return; }
+    if (destino === "simulado") { setModoSimulado("completo"); setTab("simulador"); }
+    else if (destino === "questoes") { setModoSimulado("avulsa"); setTab("simulador"); }
+    else if (destino === "flashcards") setTab("flashcards");
+    else if (destino === "estudo") setTab("resumos");
+    window.scrollTo({ top: 0 });
+  }
   const [erroHist, setErroHist] = useState("");
 
   // Dados reais do aluno (antes o painel mostrava números fixos)
@@ -141,7 +169,20 @@ export default function TegoPage() {
       {/* ── Conteúdo ───────────────────────────────────────────────── */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 pb-24 sm:pb-6">
         {tab === "dashboard"  && <TegoDashboard hist={hist} erro={erroHist} />}
-        {tab === "simulador"  && <TegoSimulador />}
+        {tab === "cronograma" && <TegoCronograma onIr={irPara} />}
+        {tab === "simulador"  && (
+          <div className="space-y-4">
+            <div className="inline-flex bg-slate-800 border border-slate-700 rounded-lg p-1" role="tablist">
+              {([["avulsa", "Questão avulsa"], ["completo", "Simulado completo (120)"]] as const).map(([m, l]) => (
+                <button key={m} role="tab" aria-selected={modoSimulado === m} onClick={() => setModoSimulado(m)}
+                  className={`px-3 py-1.5 rounded-md text-sm font-medium ${modoSimulado === m ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {modoSimulado === "avulsa" ? <TegoSimulador /> : <TegoSimuladoCompleto />}
+          </div>
+        )}
         {tab === "casos"      && <TegoCasoClinico />}
         {tab === "flashcards" && <TegoFlashcards />}
         {tab === "resumos"    && <TegoResumo />}

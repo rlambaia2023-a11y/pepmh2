@@ -34,11 +34,11 @@ function Kpi({ label, valor, sub, tipo }: { label: string; valor: React.ReactNod
 
 const ICONE_TIPO: Record<string, string> = {
   questao: "📝", caso: "🩺", caso_resposta: "💬", flashcards: "🃏", resumo: "📚",
-  aula: "🎥", sala_criada: "🎥", anotacao_mentor: "🗒️",
+  aula: "🎥", sala_criada: "🎥", anotacao_mentor: "🗒️", simulado: "🏁",
 };
 const ROTULO_TIPO: Record<string, string> = {
   questao: "Questão", caso: "Caso clínico", caso_resposta: "Resposta no caso", flashcards: "Flashcards",
-  resumo: "Resumo", aula: "Mentoria", anotacao_mentor: "Anotação",
+  resumo: "Resumo", aula: "Mentoria", anotacao_mentor: "Anotação", simulado: "Simulado completo",
 };
 
 export function HistoricoView({ h, mostrarDocencia = true }: { h: Historico; mostrarDocencia?: boolean }) {
@@ -131,6 +131,47 @@ export function HistoricoView({ h, mostrarDocencia = true }: { h: Historico; mos
           )}
         </div>
       </div>
+
+      {/* Simulados completos e cronograma */}
+      {(h.simulados.length > 0 || h.cronograma_semana) && (
+        <div className="card">
+          <h3 style={{ margin: "0 0 10px" }}>Simulados e plano da semana</h3>
+          {h.cronograma_semana && (
+            <div style={{ marginBottom: 10, fontSize: ".88rem" }}>
+              🗓️ Cronograma desta semana: <strong>{h.cronograma_semana.concluidas} de {h.cronograma_semana.tarefas}</strong> tarefas concluídas
+              <div style={{ background: "var(--line)", borderRadius: 99, height: 6, marginTop: 4 }}>
+                <div style={{ width: `${h.cronograma_semana.tarefas ? (h.cronograma_semana.concluidas * 100) / h.cronograma_semana.tarefas : 0}%`,
+                              height: 6, borderRadius: 99, background: "var(--ok)" }} />
+              </div>
+            </div>
+          )}
+          {h.simulados.length === 0 ? (
+            <p style={{ color: "var(--ink-3)", margin: 0, fontSize: ".88rem" }}>Nenhum simulado completo ainda.</p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", fontSize: ".85rem", borderCollapse: "collapse" }}>
+                <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th>Data</th><th>Nota</th><th>Gineco</th><th>Obstetrícia</th><th>Resultado</th></tr></thead>
+                <tbody>
+                  {h.simulados.map((sm) => {
+                    const g = sm.nota_ginecologia !== null ? Number(sm.nota_ginecologia) : null;
+                    const o = sm.nota_obstetricia !== null ? Number(sm.nota_obstetricia) : null;
+                    const n = sm.nota_percentual !== null ? Number(sm.nota_percentual) : null;
+                    return (
+                      <tr key={sm.id} style={{ borderTop: "1px solid var(--line)" }}>
+                        <td style={{ padding: "6px 0" }}>{fmtData(sm.created_at)}</td>
+                        <td style={{ color: corTaxa(n), fontWeight: 700 }}>{n !== null ? `${n}%` : "—"}</td>
+                        <td style={{ color: corTaxa(g) }}>{g !== null ? `${g}%` : "—"}</td>
+                        <td style={{ color: corTaxa(o) }}>{o !== null ? `${o}%` : "—"}</td>
+                        <td style={{ color: sm.aprovado ? "var(--ok)" : "var(--bad)", fontWeight: 600 }}>{sm.aprovado ? "Passaria" : "Abaixo de 60%"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Por área */}
       <div className="card">

@@ -13,7 +13,10 @@ export type Historico = {
   comparacao_turma: { alunos_na_comparacao: number; media_turma: number | null; percentil: number | null };
   flashcards: { total: number; pendentes_hoje: number; dominados: number; revisoes: number };
   aulas: { id: string; titulo: string; data_aula: string; status: string; professor_nome: string | null }[];
-  simulados: { id: string; total_respondidas: number; total_acertos: number; nota_percentual: number | null; aprovado: boolean | null; created_at: string }[];
+  simulados: { id: string; modo: string; total_questoes: number; total_respondidas: number; total_acertos: number;
+    nota_percentual: number | null; aprovado: boolean | null; nota_ginecologia: number | null;
+    nota_obstetricia: number | null; created_at: string }[];
+  cronograma_semana?: { semana_inicio: string; tarefas: number; concluidas: number } | null;
   timeline: { tipo: string; data: string; area: string | null; topico: string | null; titulo: string; detalhe: Record<string, unknown> }[];
   preferencias: { data_prova: string | null; dias_ate_prova: number | null };
   docencia?: {
@@ -26,7 +29,7 @@ export type Historico = {
 export type AlunoResumo = {
   id: string; nome: string; email: string; questoes: number; acertos: number; taxa: number | null;
   aulas: number; flashcards_pendentes: number; ultima_atividade: string | null;
-  dias_sem_estudar: number | null; alertas: string[];
+  dias_sem_estudar: number | null; alertas: string[]; turmas?: string[];
 };
 
 export const ROLE_LABEL: Record<string, string> = {

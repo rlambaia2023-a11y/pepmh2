@@ -181,8 +181,10 @@ async def resumo_usuario(pool, uid, role: str = "aluno", limite_timeline: int = 
 
     # ── Simulados completos (tabela existente) ──────────────────────────
     sims = await pool.fetch(
-        """SELECT id, modo, total_respondidas, total_acertos, nota_percentual, aprovado, created_at
-           FROM tego_simulados_v2 WHERE usuario_id = $1 ORDER BY created_at DESC LIMIT 20""",
+        """SELECT id, modo, total_questoes, total_respondidas, total_acertos, nota_percentual, aprovado,
+                  nota_ginecologia, nota_obstetricia, COALESCE(concluido_em, created_at) AS created_at
+           FROM tego_simulados_v2 WHERE usuario_id = $1 AND status = 'concluido'
+           ORDER BY created_at DESC LIMIT 20""",
         uid,
     )
 
@@ -195,7 +197,7 @@ async def resumo_usuario(pool, uid, role: str = "aluno", limite_timeline: int = 
                  jsonb_build_object('resposta', r.resposta, 'gabarito', r.gabarito,
                                     'correta', r.correta, 'tempo_segundos', r.tempo_segundos) AS detalhe
           FROM tego_respostas_v2 r LEFT JOIN tego_questoes q ON q.id = r.questao_id
-          WHERE r.usuario_id = $1
+          WHERE r.usuario_id = $1 AND r.simulado_id IS NULL
           UNION ALL
           SELECT tipo, created_at, area_id, topico, titulo, detalhe
           FROM atividades_usuario WHERE usuario_id = $1 AND tipo <> 'sala_entrada'
@@ -224,6 +226,18 @@ async def resumo_usuario(pool, uid, role: str = "aluno", limite_timeline: int = 
             "detalhe": det or {},
         })
 
+    crono = await pool.fetchrow(
+        """SELECT semana_inicio, plano FROM cronogramas
+           WHERE usuario_id = $1 AND semana_inicio = date_trunc('week', CURRENT_DATE)::date""", uid)
+    cronograma = None
+    if crono:
+        plano = crono["plano"]
+        if isinstance(plano, str):
+            plano = json.loads(plano)
+        tarefas = (plano or {}).get("tarefas", [])
+        cronograma = {"semana_inicio": crono["semana_inicio"].isoformat(), "tarefas": len(tarefas),
+                      "concluidas": sum(1 for t in tarefas if t.get("concluida"))}
+
     payload: dict[str, Any] = {
         "kpis": {
             "questoes": total, "acertos": acertos, "taxa": _taxa(acertos, total),
@@ -241,6 +255,7 @@ async def resumo_usuario(pool, uid, role: str = "aluno", limite_timeline: int = 
                        "dominados": f["dominados"], "revisoes": f["revisoes"]},
         "aulas": [{**dict(a), "id": str(a["id"]), "data_aula": a["data_aula"].isoformat()} for a in aulas],
         "simulados": [{**dict(s), "id": str(s["id"]), "created_at": s["created_at"].isoformat()} for s in sims],
+        "cronograma_semana": cronograma,
         "timeline": timeline,
         "preferencias": await _preferencias(pool, uid),
     }
@@ -276,10 +291,35 @@ async def _resumo_docencia(pool, uid) -> dict[str, Any]:
     }
 
 
-async def lista_alunos(pool) -> list[dict[str, Any]]:
-    """Visão do professor/mentor: todos os alunos ativos com indicadores-chave."""
+async def pode_ver_aluno(pool, viewer: dict, aluno_id) -> bool:
+    """Admin vê todos; professor/mentor só alunos que estão numa turma em que ele é docente."""
+    if viewer["role"] == "admin":
+        return True
+    if viewer["role"] not in ROLES_DOCENTES:
+        return False
+    return bool(await pool.fetchval(
+        """SELECT 1 FROM turma_membros a JOIN turma_membros d ON d.turma_id = a.turma_id
+           WHERE a.usuario_id = $1 AND a.papel = 'aluno' AND d.usuario_id = $2 AND d.papel = 'docente' LIMIT 1""",
+        aluno_id, viewer["id"]))
+
+
+async def lista_alunos(pool, viewer: Optional[dict] = None, turma_id: Optional[str] = None) -> list[dict[str, Any]]:
+    """Alunos ativos com indicadores-chave — admin vê todos; docente vê os das suas turmas."""
+    filtros, args = [], []
+    if viewer is not None and viewer["role"] != "admin":
+        args.append(viewer["id"])
+        filtros.append(f"""u.id IN (SELECT a.usuario_id FROM turma_membros a JOIN turma_membros d ON d.turma_id = a.turma_id
+                                   WHERE a.papel = 'aluno' AND d.papel = 'docente' AND d.usuario_id = ${len(args)})""")
+    if turma_id:
+        args.append(turma_id)
+        filtros.append(f"u.id IN (SELECT usuario_id FROM turma_membros WHERE turma_id = ${len(args)}::uuid AND papel = 'aluno')")
+    extra = (" AND " + " AND ".join(filtros)) if filtros else ""
+    turmas_rows = await pool.fetch(
+        """SELECT m.usuario_id, array_agg(t.nome ORDER BY t.nome) AS nomes
+           FROM turma_membros m JOIN turmas t ON t.id = m.turma_id WHERE m.papel = 'aluno' GROUP BY m.usuario_id""")
+    turmas_por_aluno = {str(r["usuario_id"]): list(r["nomes"]) for r in turmas_rows}
     rows = await pool.fetch(
-        """
+        f"""
         SELECT u.id, u.nome, u.email, u.role, u.created_at,
                COALESCE(r.total, 0) AS questoes, COALESCE(r.acertos, 0) AS acertos,
                r.ultima_resposta, a.ultima_atividade,
@@ -295,9 +335,9 @@ async def lista_alunos(pool) -> list[dict[str, Any]]:
                    WHERE status = 'assistida' GROUP BY usuario_id) au ON au.usuario_id = u.id
         LEFT JOIN (SELECT usuario_id, COUNT(*) AS pendentes FROM tego_flashcards_v2
                    WHERE proxima_revisao <= CURRENT_DATE GROUP BY usuario_id) f ON f.usuario_id = u.id
-        WHERE u.role = 'aluno' AND u.ativo = true
+        WHERE u.role = 'aluno' AND u.ativo = true{extra}
         ORDER BY u.nome
-        """
+        """, *args
     )
     agora = datetime.now(timezone.utc)
     alunos = []
@@ -318,5 +358,6 @@ async def lista_alunos(pool) -> list[dict[str, Any]]:
             "aulas": r["aulas"], "flashcards_pendentes": r["flashcards_pendentes"],
             "ultima_atividade": ultima.isoformat() if ultima else None,
             "dias_sem_estudar": dias_sem, "alertas": alertas,
+            "turmas": turmas_por_aluno.get(str(r["id"]), []),
         })
     return alunos

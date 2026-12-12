@@ -47,3 +47,4 @@ export const tegoGet = <T = Record<string, unknown>>(path: string) => apiCall<T>
 export const apiGet = <T = Record<string, unknown>>(url: string) => apiCall<T>("GET", url);
 export const apiPost = <T = Record<string, unknown>>(url: string, body: unknown) => apiCall<T>("POST", url, body);
 export const apiPatch = <T = Record<string, unknown>>(url: string, body: unknown) => apiCall<T>("PATCH", url, body);
+export const apiDelete = <T = Record<string, unknown>>(url: string) => apiCall<T>("DELETE", url);
