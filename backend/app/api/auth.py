@@ -90,34 +90,14 @@ class RegisterReq(BaseModel):
 
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
 SMTP_USER = os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com")
-NOTIFY_EMAIL = os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
+NOTIFY_EMAIL = os.getenv("NOTIFY_EMAIL") or os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
 
 
 def _send_email_sync(to: str, subject: str, body: str) -> None:
-    if not BREVO_API_KEY:
-        logger.warning("BREVO_API_KEY não configurado — e-mail ignorado")
-        return
-    try:
-        import httpx
-        payload = {
-            "sender": {"name": "MENTORIA_TEGO", "email": SMTP_USER},
-            "to": [{"email": to}],
-            "subject": subject,
-            "htmlContent": body,
-        }
-        resp = httpx.post(
-            "https://api.brevo.com/v3/smtp/email",
-            headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json"},
-            json=payload,
-            timeout=20,
-        )
-        if resp.status_code in (200, 201):
-            logger.info("E-mail enviado via Brevo API para %s: %s", to, subject)
-        else:
-            logger.error("Brevo API erro %s: %s", resp.status_code, resp.text[:200])
-    except Exception as exc:
-        logger.error("Falha ao enviar e-mail: %s", exc)
+    """Mantida por compatibilidade: agora usa o serviço com nova tentativa e SMTP reserva."""
+    from app.services.email import enviar_email
+    enviar_email(to, subject, body)
 
 
 def _build_response(row: dict) -> dict:
@@ -139,13 +119,18 @@ async def login(req: LoginReq):
         raise HTTPException(status_code=503, detail="Banco indisponível")
 
     row = await pool.fetchrow(
-        "SELECT id, nome, email, role, senha_hash, ativo, cadastro_status FROM usuarios WHERE email = $1",
+        "SELECT id, nome, email, role, senha_hash, ativo, cadastro_status, email_confirmado FROM usuarios WHERE email = $1",
         req.email.lower().strip(),
     )
     if not row:
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
     if not pwd_ctx.verify(req.senha, row["senha_hash"]):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+    if not row["email_confirmado"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Confirme seu e-mail: digite o código de 6 números que enviamos para a sua caixa de entrada.",
+        )
     if not row["ativo"]:
         status = row.get("cadastro_status", "pendente")
         if status == "pendente":
@@ -158,51 +143,164 @@ async def login(req: LoginReq):
     return _build_response(dict(row))
 
 
+# ---------------------------------------------------------------------------
+# Cadastro público + confirmação de e-mail por código
+# ---------------------------------------------------------------------------
+
+CODIGO_VALIDADE_MIN = 15
+CODIGO_MAX_TENTATIVAS = 5
+CODIGO_ESPERA_REENVIO_S = 60
+
+
+def _hash_codigo(usuario_id, codigo: str) -> str:
+    import hashlib
+    return hashlib.sha256(f"{usuario_id}:{codigo}:{SECRET_KEY}".encode()).hexdigest()
+
+
+async def _enviar_codigo(pool, usuario_id, nome: str, email: str) -> tuple[bool, str]:
+    """Gera um código novo (invalida o anterior) e envia por e-mail."""
+    import asyncio
+    from app.services.email import enviar_email, moldura
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
+    await pool.execute(
+        """INSERT INTO email_codigos (usuario_id, codigo_hash, expira_em, tentativas, enviado_em)
+           VALUES ($1, $2, NOW() + make_interval(mins => $3), 0, NOW())
+           ON CONFLICT (usuario_id) DO UPDATE SET codigo_hash = EXCLUDED.codigo_hash,
+             expira_em = EXCLUDED.expira_em, tentativas = 0, enviado_em = NOW()""",
+        usuario_id, _hash_codigo(usuario_id, codigo), CODIGO_VALIDADE_MIN,
+    )
+    primeiro = (nome or "").strip().split(" ")[0] or "olá"
+    html = moldura(
+        "Seu código de confirmação",
+        f"""<p>Olá, {primeiro}! Use o código abaixo para confirmar seu e-mail no MENTORIA_TEGO:</p>
+        <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#c73b82;text-align:center;margin:20px 0">{codigo}</p>
+        <p>Ele vale por {CODIGO_VALIDADE_MIN} minutos. Se não foi você quem se cadastrou, ignore esta mensagem.</p>""",
+    )
+    return await asyncio.to_thread(enviar_email, email, f"{codigo} é o seu código do MENTORIA_TEGO", html)
+
+
+def _avisar_admin_novo_cadastro(nome: str, email: str, role: str) -> None:
+    import threading
+    from app.services.email import enviar_email, moldura
+    papel = {"aluno": "Aluno", "professor": "Professor", "mentor": "Mentor"}.get(role, role)
+    html = moldura(
+        "Novo cadastro aguardando aprovação",
+        f"""<p><b>Nome:</b> {nome}<br><b>E-mail:</b> {email} (confirmado)<br><b>Perfil:</b> {papel}</p>
+        <p><a href="{FRONTEND_URL}/admin" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">
+        Abrir o painel Admin</a></p>""",
+    )
+    threading.Thread(target=enviar_email, args=(NOTIFY_EMAIL, f"[MENTORIA_TEGO] Novo cadastro: {nome}", html),
+                     daemon=True).start()
+
+
 @router.post("/register")
 async def register(req: RegisterReq):
-    """Cadastro público — cria usuário com ativo=false, pendente de aprovação."""
+    """Cadastro público — cria o usuário pendente e envia um código de confirmação por e-mail."""
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
 
     email_norm = req.email.lower().strip()
-    existe = await pool.fetchval("SELECT id FROM usuarios WHERE email = $1", email_norm)
-    if existe:
-        raise HTTPException(status_code=409, detail="E-mail já cadastrado")
-
+    if "@" not in email_norm or "." not in email_norm.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="E-mail inválido")
+    if len(req.senha or "") < 6:
+        raise HTTPException(status_code=400, detail="A senha deve ter pelo menos 6 caracteres.")
     if req.role not in ("aluno", "professor", "mentor"):
         raise HTTPException(status_code=400, detail="Perfil inválido")
 
+    existe = await pool.fetchrow(
+        "SELECT id, nome, email_confirmado, cadastro_status FROM usuarios WHERE email = $1", email_norm)
+    if existe:
+        if not existe["email_confirmado"]:
+            # cadastro iniciado e não confirmado: reenvia o código em vez de travar a pessoa
+            enviado, _ = await _enviar_codigo(pool, existe["id"], existe["nome"], email_norm)
+            return {"ok": True, "precisa_confirmar": True, "email": email_norm, "enviado": enviado,
+                    "message": "Este e-mail já tinha um cadastro esperando confirmação. Enviamos um código novo."}
+        raise HTTPException(status_code=409, detail="E-mail já cadastrado")
+
     h = pwd_ctx.hash(req.senha)
-    await pool.execute(
-        """INSERT INTO usuarios (nome, email, senha_hash, role, ativo, cadastro_status)
-           VALUES ($1, $2, $3, $4, false, 'pendente')""",
+    row = await pool.fetchrow(
+        """INSERT INTO usuarios (nome, email, senha_hash, role, ativo, cadastro_status, email_confirmado)
+           VALUES ($1, $2, $3, $4, false, 'pendente', false) RETURNING id""",
         req.nome.strip(), email_norm, h, req.role,
     )
+    enviado, detalhe = await _enviar_codigo(pool, row["id"], req.nome, email_norm)
+    if not enviado:
+        logger.error("Código de confirmação não enviado para %s: %s", email_norm, detalhe)
+    return {
+        "ok": True, "precisa_confirmar": True, "email": email_norm, "enviado": enviado,
+        "message": ("Enviamos um código de 6 números para o seu e-mail. Digite-o para confirmar o cadastro."
+                    if enviado else
+                    "Cadastro criado, mas não conseguimos enviar o código agora. Toque em 'Reenviar código' em instantes."),
+    }
 
-    # Notifica master por e-mail (não bloqueia a resposta)
-    import threading
-    papel = {"aluno": "Aluno", "professor": "Professor", "mentor": "Mentor"}.get(req.role, req.role)
-    corpo = f"""
-    <h2>🔔 Novo cadastro aguardando aprovação — MENTORIA_TEGO</h2>
-    <p><b>Nome:</b> {req.nome}</p>
-    <p><b>E-mail:</b> {email_norm}</p>
-    <p><b>Perfil solicitado:</b> {papel}</p>
-    <p>
-      <a href="{FRONTEND_URL}/admin/usuarios?filtro=pendente"
-         style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">
-        ✅ Aprovar no painel admin
-      </a>
-    </p>
-    <hr><small>MENTORIA_TEGO · Preparação FEBRASGO</small>
-    """
-    threading.Thread(
-        target=_send_email_sync,
-        args=(NOTIFY_EMAIL, f"[MENTORIA_TEGO] Novo cadastro: {req.nome}", corpo),
-        daemon=True,
-    ).start()
 
-    return {"ok": True, "message": "Cadastro recebido! Aguarde a aprovação do administrador."}
+class ConfirmarEmailReq(BaseModel):
+    email: str
+    codigo: str
+
+
+@router.post("/confirmar-email")
+async def confirmar_email(req: ConfirmarEmailReq):
+    import hmac
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    email_norm = req.email.lower().strip()
+    codigo = "".join(ch for ch in (req.codigo or "") if ch.isdigit())
+    u = await pool.fetchrow(
+        "SELECT id, nome, role, email_confirmado, ativo FROM usuarios WHERE email = $1", email_norm)
+    if not u:
+        raise HTTPException(status_code=400, detail="Código incorreto.")
+    if u["email_confirmado"]:
+        return {"ok": True, "ja_confirmado": True, "aprovado": u["ativo"],
+                "message": "Este e-mail já está confirmado."}
+    c = await pool.fetchrow(
+        "SELECT codigo_hash, expira_em, tentativas, expira_em < NOW() AS expirado FROM email_codigos WHERE usuario_id = $1",
+        u["id"])
+    if not c:
+        raise HTTPException(status_code=400, detail="Peça um novo código.")
+    if c["tentativas"] >= CODIGO_MAX_TENTATIVAS:
+        raise HTTPException(status_code=429, detail="Muitas tentativas. Toque em 'Reenviar código' para receber um novo.")
+    if c["expirado"]:
+        raise HTTPException(status_code=400, detail="Este código expirou. Toque em 'Reenviar código'.")
+    if len(codigo) != 6 or not hmac.compare_digest(c["codigo_hash"], _hash_codigo(u["id"], codigo)):
+        await pool.execute("UPDATE email_codigos SET tentativas = tentativas + 1 WHERE usuario_id = $1", u["id"])
+        restam = CODIGO_MAX_TENTATIVAS - c["tentativas"] - 1
+        raise HTTPException(status_code=400,
+                            detail=f"Código incorreto. {restam} tentativa{'s' if restam != 1 else ''} restante{'s' if restam != 1 else ''}."
+                            if restam > 0 else "Código incorreto. Peça um novo código.")
+    await pool.execute("UPDATE usuarios SET email_confirmado = true, updated_at = NOW() WHERE id = $1", u["id"])
+    await pool.execute("DELETE FROM email_codigos WHERE usuario_id = $1", u["id"])
+    if not u["ativo"]:
+        _avisar_admin_novo_cadastro(u["nome"], email_norm, u["role"])
+    return {"ok": True, "aprovado": u["ativo"],
+            "message": "E-mail confirmado! Agora é só aguardar a aprovação do administrador — avisaremos por e-mail."}
+
+
+class ReenviarCodigoReq(BaseModel):
+    email: str
+
+
+@router.post("/reenviar-codigo")
+async def reenviar_codigo(req: ReenviarCodigoReq):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    email_norm = req.email.lower().strip()
+    resposta = {"ok": True, "message": "Se houver um cadastro aguardando confirmação, enviamos um novo código."}
+    u = await pool.fetchrow("SELECT id, nome, email_confirmado FROM usuarios WHERE email = $1", email_norm)
+    if not u or u["email_confirmado"]:
+        return resposta          # não revela se o e-mail existe
+    espera = await pool.fetchval(
+        "SELECT EXTRACT(EPOCH FROM (enviado_em + make_interval(secs => $2) - NOW()))::int FROM email_codigos WHERE usuario_id = $1",
+        u["id"], CODIGO_ESPERA_REENVIO_S)
+    if espera and espera > 0:
+        raise HTTPException(status_code=429, detail=f"Aguarde {espera} segundos para pedir outro código.")
+    enviado, _ = await _enviar_codigo(pool, u["id"], u["nome"], email_norm)
+    if not enviado:
+        raise HTTPException(status_code=502, detail="Não conseguimos enviar o e-mail agora. Tente de novo em alguns minutos.")
+    return {**resposta, "enviado": True}
 
 
 @router.post("/token")

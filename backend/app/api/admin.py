@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +15,14 @@ logger = logging.getLogger(__name__)
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 ROLES_VALIDOS = ("admin", "professor", "mentor", "aluno")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
+
+
+def _avisar_usuario(email: str, assunto: str, corpo: str) -> None:
+    """Envia em segundo plano, sem travar a resposta do painel."""
+    import threading
+    from app.services.email import enviar_email, moldura
+    threading.Thread(target=enviar_email, args=(email, assunto, moldura(assunto, corpo)), daemon=True).start()
 
 
 def require_admin(usuario=Depends(get_usuario_atual)):
@@ -55,11 +65,11 @@ async def listar_usuarios(filtro: Optional[str] = None, admin=Depends(require_ad
         raise HTTPException(status_code=503, detail="Banco indisponível")
     if filtro == "pendente":
         rows = await pool.fetch(
-            "SELECT id, nome, email, role, ativo, cadastro_status, bio, created_at FROM usuarios WHERE cadastro_status='pendente' ORDER BY created_at DESC"
+            "SELECT id, nome, email, role, ativo, cadastro_status, email_confirmado, bio, created_at FROM usuarios WHERE cadastro_status='pendente' ORDER BY created_at DESC"
         )
     else:
         rows = await pool.fetch(
-            "SELECT id, nome, email, role, ativo, cadastro_status, bio, created_at FROM usuarios ORDER BY role, nome"
+            "SELECT id, nome, email, role, ativo, cadastro_status, email_confirmado, bio, created_at FROM usuarios ORDER BY role, nome"
         )
     return [dict(r) for r in rows]
 
@@ -74,9 +84,12 @@ async def aprovar_usuario(user_id: str, admin=Depends(require_admin)):
     if not row:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
     await pool.execute(
-        "UPDATE usuarios SET ativo=true, cadastro_status='aprovado', updated_at=NOW() WHERE id=$1",
+        "UPDATE usuarios SET ativo=true, cadastro_status='aprovado', email_confirmado=true, updated_at=NOW() WHERE id=$1",
         user_id,
     )
+    _avisar_usuario(row["email"], "Seu cadastro foi aprovado 🎉",
+                    f"""<p>Olá, {row['nome'].split(' ')[0]}! Seu acesso ao MENTORIA_TEGO foi liberado.</p>
+                    <p><a href="{FRONTEND_URL}/login" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">Entrar agora</a></p>""")
     return {"ok": True, "message": f"Usuário {row['nome']} aprovado."}
 
 
@@ -86,13 +99,16 @@ async def rejeitar_usuario(user_id: str, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
-    row = await pool.fetchrow("SELECT id, nome FROM usuarios WHERE id=$1", user_id)
+    row = await pool.fetchrow("SELECT id, nome, email FROM usuarios WHERE id=$1", user_id)
     if not row:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
     await pool.execute(
         "UPDATE usuarios SET ativo=false, cadastro_status='rejeitado', updated_at=NOW() WHERE id=$1",
         user_id,
     )
+    _avisar_usuario(row["email"], "Sobre o seu cadastro no MENTORIA_TEGO",
+                    f"""<p>Olá, {row['nome'].split(' ')[0]}. Seu cadastro não foi aprovado.
+                    Se achar que houve engano, responda para mh.cuidarsaude@gmail.com.</p>""")
     return {"ok": True, "message": f"Cadastro de {row['nome']} rejeitado."}
 
 
@@ -107,6 +123,17 @@ async def obter_usuario(user_id: str, admin=Depends(require_admin)):
     if not row:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
     return dict(row)
+
+
+# ── Admin: testar envio de e-mail (Brevo) ────────────────────────────────────
+
+@router.post("/teste-email")
+async def teste_email(admin=Depends(require_admin)):
+    from app.services.email import enviar_email, moldura
+    ok, detalhe = await asyncio.to_thread(
+        enviar_email, admin["email"], "Teste de e-mail do MENTORIA_TEGO",
+        moldura("Teste de e-mail", "<p>Se você recebeu esta mensagem, o envio pela Brevo está funcionando.</p>"))
+    return {"ok": ok, "detalhe": detalhe, "para": admin["email"]}
 
 
 # ── Admin: criar usuário ─────────────────────────────────────────────────────

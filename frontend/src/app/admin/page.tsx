@@ -10,6 +10,8 @@ interface Usuario {
   ativo: boolean;
   bio?: string;
   created_at?: string;
+  cadastro_status?: string;
+  email_confirmado?: boolean;
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -30,6 +32,7 @@ export default function AdminPage() {
   const [msg, setMsg] = useState('');
   const [senhaModal, setSenhaModal] = useState<{ id: string; nome: string } | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
+  const [testandoEmail, setTestandoEmail] = useState(false);
 
   const token = typeof window !== 'undefined' ? localStorage.getItem('mt_token') : null;
   const userRaw = typeof window !== 'undefined' ? localStorage.getItem('mt_user') : null;
@@ -91,6 +94,27 @@ export default function AdminPage() {
     setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada!');
   }
 
+  async function decidir(u: Usuario, acao: 'aprovar' | 'rejeitar') {
+    if (acao === 'rejeitar' && !confirm(`Rejeitar o cadastro de ${u.nome}?`)) return;
+    setMsg('');
+    const res = await fetch(`/api/admin/usuarios/${u.id}/${acao}`, { method: 'POST', headers: h() });
+    const data = await res.json().catch(() => ({}));
+    setMsg(res.ok ? `✅ ${data.message || 'Feito.'} ${acao === 'aprovar' ? 'Enviamos um e-mail avisando.' : ''}` : `❌ ${data.detail || 'Erro'}`);
+    await carregar();
+  }
+
+  async function testarEmail() {
+    setTestandoEmail(true); setMsg('');
+    try {
+      const res = await fetch('/api/admin/teste-email', { method: 'POST', headers: h() });
+      const data = await res.json();
+      setMsg(data.ok ? `✅ E-mail de teste enviado para ${data.para}. Confira a caixa de entrada (e o spam).`
+                     : `❌ O envio falhou: ${data.detalhe || data.detail || 'erro desconhecido'}`);
+    } catch { setMsg('❌ Erro de conexão'); }
+    finally { setTestandoEmail(false); }
+  }
+
+  const pendentes = usuarios.filter(u => u.cadastro_status === 'pendente');
   const por_role = (r: string) => usuarios.filter(u => u.role === r);
 
   return (
@@ -213,6 +237,37 @@ export default function AdminPage() {
                       {por_role(r).length}
                     </div>
                     <div style={{ fontSize: '.72rem', color: '#888', marginTop: '.2rem' }}>{ROLE_LABEL[r]}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Cadastros pendentes */}
+              <div style={{ background: '#fff', border: '1px solid #f9d6ea', borderRadius: '.75rem', padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap', marginBottom: pendentes.length ? '.75rem' : 0 }}>
+                  <strong style={{ color: '#8b1a5a' }}>🕓 Cadastros pendentes ({pendentes.length})</strong>
+                  <button onClick={testarEmail} disabled={testandoEmail}
+                    style={{ background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '.4rem', padding: '.3rem .7rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}>
+                    {testandoEmail ? 'Enviando…' : '✉️ Testar envio de e-mail'}
+                  </button>
+                </div>
+                {pendentes.length === 0 && <div style={{ fontSize: '.82rem', color: '#888', marginTop: '.4rem' }}>Nenhum cadastro aguardando aprovação.</div>}
+                {pendentes.map(u => (
+                  <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '.75rem', flexWrap: 'wrap', borderTop: '1px solid #f3f4f6', padding: '.6rem 0' }}>
+                    <div style={{ flex: 1, minWidth: '180px' }}>
+                      <div style={{ fontWeight: 700, fontSize: '.88rem' }}>{u.nome} <span style={{ fontWeight: 500, color: ROLE_COLOR[u.role] }}>· {ROLE_LABEL[u.role]}</span></div>
+                      <div style={{ fontSize: '.75rem', color: '#888' }}>
+                        {u.email} · {u.email_confirmado ? <span style={{ color: '#16a34a' }}>e-mail confirmado ✓</span> : <span style={{ color: '#b26b00' }}>e-mail ainda não confirmado</span>}
+                        {u.created_at ? ` · ${new Date(u.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : ''}
+                      </div>
+                    </div>
+                    <button onClick={() => decidir(u, 'aprovar')}
+                      style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: '.4rem', padding: '.4rem .8rem', fontSize: '.78rem', cursor: 'pointer', fontWeight: 700 }}>
+                      ✓ Aprovar
+                    </button>
+                    <button onClick={() => decidir(u, 'rejeitar')}
+                      style={{ background: '#fff0f3', color: '#c0392b', border: '1px solid #fca5a5', borderRadius: '.4rem', padding: '.4rem .8rem', fontSize: '.78rem', cursor: 'pointer', fontWeight: 700 }}>
+                      ✕ Rejeitar
+                    </button>
                   </div>
                 ))}
               </div>

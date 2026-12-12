@@ -163,6 +163,50 @@ function LoginContent() {
   const [cSucesso, setCSucesso] = useState('');
   const [showCSenha, setShowCSenha] = useState(false);
 
+  // Confirmação de e-mail por código
+  const [confEmail, setConfEmail] = useState('');
+  const [confCodigo, setConfCodigo] = useState('');
+  const [confMsg, setConfMsg] = useState('');
+  const [confErro, setConfErro] = useState('');
+  const [confLoading, setConfLoading] = useState(false);
+  const [espera, setEspera] = useState(0);
+
+  useEffect(() => {
+    if (espera <= 0) return;
+    const t = setTimeout(() => setEspera(e => e - 1), 1000);
+    return () => clearTimeout(t);
+  }, [espera]);
+
+  async function confirmarCodigo(e: React.FormEvent) {
+    e.preventDefault();
+    setConfErro(''); setConfLoading(true);
+    try {
+      const res = await fetch('/api/auth/confirmar-email', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: confEmail, codigo: confCodigo }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setConfErro(data.detail || 'Código incorreto.'); return; }
+      setConfEmail(''); setConfCodigo('');
+      setCSucesso(data.aprovado ? 'E-mail confirmado! Você já pode entrar.' : (data.message || 'E-mail confirmado!'));
+    } catch { setConfErro('Erro de conexão. Tente novamente.'); }
+    finally { setConfLoading(false); }
+  }
+
+  async function reenviarCodigo() {
+    setConfErro(''); setConfMsg('');
+    try {
+      const res = await fetch('/api/auth/reenviar-codigo', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: confEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setConfErro(data.detail || 'Não foi possível reenviar.'); return; }
+      setConfMsg('Enviamos um código novo. Confira também a caixa de spam.');
+      setEspera(60);
+    } catch { setConfErro('Erro de conexão. Tente novamente.'); }
+  }
+
   useEffect(() => {
     // Sempre exige login — limpa sessão anterior ao chegar na tela
     clearAuthCookie();
@@ -188,7 +232,15 @@ function LoginContent() {
         body: JSON.stringify({ email, senha }),
       });
       const data = await res.json();
-      if (!res.ok) { setErro(data.detail || 'Email ou senha incorretos'); return; }
+      if (!res.ok) {
+        if (res.status === 403 && typeof data.detail === 'string' && data.detail.startsWith('Confirme seu e-mail')) {
+          setConfEmail(email.trim().toLowerCase());
+          setConfMsg('Falta confirmar seu e-mail. Digite o código que enviamos ou peça um novo.');
+          setConfErro(''); setConfCodigo('');
+          return;
+        }
+        setErro(data.detail || 'Email ou senha incorretos'); return;
+      }
       localStorage.setItem('mt_token', data.access_token);
       localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
       setAuthCookie();
@@ -239,6 +291,13 @@ function LoginContent() {
       });
       const data = await res.json();
       if (!res.ok) { setCErro(data.detail || 'Erro ao cadastrar.'); return; }
+      if (data.precisa_confirmar) {
+        setConfEmail(data.email || cEmail.trim().toLowerCase());
+        setConfMsg(data.message || 'Enviamos um código para o seu e-mail.');
+        setConfErro(''); setConfCodigo('');
+        setEspera(data.enviado ? 60 : 0);
+        return;
+      }
       setCSucesso(data.message || 'Cadastro enviado! Aguarde a aprovação.');
     } catch { setCErro('Erro de conexão. Tente novamente.'); }
     finally { setCLoading(false); }
@@ -268,6 +327,48 @@ function LoginContent() {
     );
   }
 
+  // ── Confirmação de e-mail ───────────────────────────────────────────────
+  if (confEmail) {
+    return (
+      <div style={outer}>
+        <div style={card}>
+          <div style={{ textAlign: 'center', fontSize: '3rem', marginBottom: '.5rem' }}>📧</div>
+          <h2 style={{ textAlign: 'center', color: '#8b1a5a', margin: '0 0 .5rem', fontSize: '1.1rem' }}>
+            Confirme seu e-mail
+          </h2>
+          <p style={{ textAlign: 'center', color: '#555', fontSize: '.88rem', lineHeight: 1.6, margin: '0 0 1rem' }}>
+            {confMsg} <br /><strong>{confEmail}</strong>
+          </p>
+          <form onSubmit={confirmarCodigo}>
+            <input
+              value={confCodigo}
+              onChange={e => setConfCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              inputMode="numeric" autoComplete="one-time-code" placeholder="000000" aria-label="Código de 6 números"
+              style={{ width: '100%', boxSizing: 'border-box', textAlign: 'center', fontSize: '1.6rem', letterSpacing: '.5em',
+                       padding: '.7rem', border: '1.5px solid #e2e8f0', borderRadius: '.6rem', marginBottom: '.75rem' }}
+            />
+            {confErro && <div style={erroBox}>{confErro}</div>}
+            <button type="submit" disabled={confLoading || confCodigo.length !== 6}
+              style={{ ...btn, background: '#c73b82', color: '#fff', opacity: confLoading || confCodigo.length !== 6 ? .6 : 1 }}>
+              {confLoading ? 'Confirmando…' : 'Confirmar'}
+            </button>
+          </form>
+          <button onClick={reenviarCodigo} disabled={espera > 0}
+            style={{ ...btn, background: '#f3f4f6', color: '#444', marginTop: '.6rem', opacity: espera > 0 ? .6 : 1 }}>
+            {espera > 0 ? `Reenviar código em ${espera}s` : 'Reenviar código'}
+          </button>
+          <p style={{ textAlign: 'center', fontSize: '.78rem', color: '#999', margin: '.9rem 0 .4rem' }}>
+            Não chegou? Veja a caixa de spam ou promoções.
+          </p>
+          <button onClick={() => { setConfEmail(''); setConfErro(''); switchTab('entrar'); }}
+            style={{ ...btn, background: 'transparent', color: '#8b1a5a' }}>
+            Voltar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // ── Sucesso no cadastro ──────────────────────────────────────────────────
   if (cSucesso) {
     return (
@@ -281,7 +382,7 @@ function LoginContent() {
             {cSucesso}
           </p>
           <p style={{ textAlign: 'center', fontSize: '.82rem', color: '#999', margin: '0 0 1.5rem' }}>
-            O administrador irá analisar sua solicitação e você receberá um e-mail de confirmação.
+            Assim que o administrador aprovar, você recebe um e-mail avisando.
           </p>
           <button onClick={() => { setCSucesso(''); switchTab('entrar'); }}
             style={{ ...btn, background: '#c73b82', color: '#fff' }}>
