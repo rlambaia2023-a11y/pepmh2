@@ -24,7 +24,15 @@ export default function MentoriaPage() {
   const [criando, setCriando] = useState(false);
   const [linkMeet, setLinkMeet] = useState('');
   const [erroSala, setErroSala] = useState('');
-  useEffect(() => { try { setLinkMeet(localStorage.getItem('mt_link_meet_mentoria') || ''); } catch {} }, []);
+  useEffect(() => {
+    let salvo = '';
+    try { salvo = localStorage.getItem('mt_link_meet_mentoria') || ''; } catch {}
+    if (salvo) { setLinkMeet(salvo); return; }
+    const token = localStorage.getItem('mt_token');
+    if (!token) return;
+    fetch('/api/video/link-padrao', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null)).then(d => { if (d?.link_meet) setLinkMeet(d.link_meet); }).catch(() => {});
+  }, []);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -164,12 +172,14 @@ export default function MentoriaPage() {
                 </div>
               </div>
               <button
-                onClick={() => entrarSala({
+                onClick={() => entrarSala(salas.find(s => s.principal) || {
                   sala_id: 'MentoriaTEGO-Principal-2026',
+                  jitsi_room_id: 'MentoriaTEGO-Principal-2026',
                   url: 'https://meet.jit.si/MentoriaTEGO-Principal-2026',
                   nome: 'Sala Principal — MENTORIA TEGO',
                   max_participantes: 12,
                   principal: true,
+                  provedor: 'jitsi',
                 })}
                 style={{
                   background: '#c73b82', color: '#fff', border: 'none',

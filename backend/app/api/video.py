@@ -14,6 +14,15 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 SALA_PRINCIPAL = "MentoriaTEGO-Principal-2026"
+# Link do Google Meet da conta do sistema (Railway: MEET_LINK_PRINCIPAL). Vazio = Sala Principal no Jitsi.
+import os as _os
+
+
+def _meet_principal() -> str | None:
+    try:
+        return normalizar_link_meet(_os.getenv("MEET_LINK_PRINCIPAL", ""))
+    except Exception:
+        return None
 
 
 class CriarSalaReq(BaseModel):
@@ -23,10 +32,11 @@ class CriarSalaReq(BaseModel):
 
 
 @router.get("/sala-principal")
-async def sala_principal():
+async def sala_principal(usuario=Depends(get_usuario_atual)):
     return {
         "sala_id": SALA_PRINCIPAL,
-        "url": f"https://meet.jit.si/{SALA_PRINCIPAL}",
+        "url": _meet_principal() or f"https://meet.jit.si/{SALA_PRINCIPAL}",
+        "provedor": "google_meet" if _meet_principal() else "jitsi",
         "nome": "Sala Principal — MENTORIA TEGO",
         "max_participantes": 12,
     }
@@ -93,11 +103,11 @@ async def listar_salas(usuario=Depends(get_usuario_atual)):
         "id": None,
         "nome": "Sala Principal — MENTORIA TEGO",
         "jitsi_room_id": SALA_PRINCIPAL,
-        "url": f"https://meet.jit.si/{SALA_PRINCIPAL}",
+        "url": _meet_principal() or f"https://meet.jit.si/{SALA_PRINCIPAL}",
         "max_participantes": 12,
         "ativa": True,
         "principal": True,
-        "provedor": "jitsi",
+        "provedor": "google_meet" if _meet_principal() else "jitsi",
     }
     return [principal] + [
         {**s, "url": s.get("link_externo") or f"https://meet.jit.si/{s['jitsi_room_id']}",
@@ -124,3 +134,11 @@ async def trocar_link_sala(sala_id: UUID, req: LinkSalaReq, usuario=Depends(get_
         raise HTTPException(403, "Só quem criou a sala pode mudar o link.")
     await pool.execute("UPDATE salas_mentoria SET link_externo = $2 WHERE id = $1", sala_id, link)
     return {"url": link or f"https://meet.jit.si/{row['jitsi_room_id']}", "provedor": "google_meet" if link else "jitsi"}
+
+
+@router.get("/link-padrao")
+async def link_padrao(usuario=Depends(get_usuario_atual)):
+    """Link do Google Meet padrão, para já preencher os formulários dos docentes."""
+    if usuario["role"] not in ("admin", "professor", "mentor"):
+        return {"link_meet": None}
+    return {"link_meet": _meet_principal()}

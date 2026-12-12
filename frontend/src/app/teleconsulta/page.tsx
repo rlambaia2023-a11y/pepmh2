@@ -65,7 +65,13 @@ export default function TeleconsultaPage() {
 
   // Link do Google Meet do médico: fica guardado neste aparelho para as próximas consultas
   const [linkMeet, setLinkMeet] = useState("");
-  useEffect(() => { try { setLinkMeet(localStorage.getItem("mt_link_meet") || ""); } catch {} }, []);
+  useEffect(() => {
+    let salvo = "";
+    try { salvo = localStorage.getItem("mt_link_meet") || ""; } catch {}
+    if (salvo) { setLinkMeet(salvo); return; }
+    apiGet<{ link_meet: string | null }>("/api/video/link-padrao")
+      .then((d) => { if (d?.link_meet) setLinkMeet(d.link_meet); }).catch(() => {});
+  }, []);
 
   async function criarSessao() {
     if (!novoPaciente.trim()) return;
