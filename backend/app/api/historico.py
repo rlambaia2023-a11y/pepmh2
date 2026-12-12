@@ -1,0 +1,170 @@
+"""
+MENTORIA_TEGO — Histórico do aluno, do professor e do mentor.
+
+GET  /api/historico/me                      histórico de quem está logado (todos os perfis)
+GET  /api/historico/alunos                  lista de alunos com indicadores (professor/mentor/admin)
+GET  /api/historico/alunos/{id}             histórico completo de um aluno (professor/mentor/admin)
+GET  /api/historico/alunos/{id}/anotacoes   anotações de acompanhamento
+POST /api/historico/alunos/{id}/anotacoes   nova anotação do professor/mentor
+POST /api/historico/presenca                registra entrada numa sala de mentoria
+PATCH /api/historico/preferencias           data da prova (contagem regressiva)
+"""
+import json
+import logging
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from app.api.auth import get_usuario_atual
+from app.services.db import get_pool
+from app.services.historico import (
+    ROLES_DOCENTES, lista_alunos, registrar_atividade, resumo_usuario,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+async def _pool_ou_503():
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    return pool
+
+
+def _exigir_docente(usuario=Depends(get_usuario_atual)):
+    if usuario["role"] not in ROLES_DOCENTES:
+        raise HTTPException(403, "Acesso restrito a professores, mentores e administradores")
+    return usuario
+
+
+@router.get("/me")
+async def meu_historico(usuario=Depends(get_usuario_atual)):
+    pool = await _pool_ou_503()
+    dados = await resumo_usuario(pool, usuario["id"], usuario["role"])
+    return {"usuario": {"id": str(usuario["id"]), "nome": usuario["nome"], "role": usuario["role"]}, **dados}
+
+
+@router.get("/alunos")
+async def alunos(usuario=Depends(_exigir_docente)):
+    pool = await _pool_ou_503()
+    return {"alunos": await lista_alunos(pool)}
+
+
+async def _aluno_ou_404(pool, aluno_id: str):
+    try:
+        row = await pool.fetchrow(
+            "SELECT id, nome, email, role, created_at FROM usuarios WHERE id = $1::uuid", aluno_id
+        )
+    except Exception:
+        row = None
+    if not row:
+        raise HTTPException(404, "Aluno não encontrado")
+    return row
+
+
+@router.get("/alunos/{aluno_id}")
+async def historico_aluno(aluno_id: str, usuario=Depends(_exigir_docente)):
+    pool = await _pool_ou_503()
+    aluno = await _aluno_ou_404(pool, aluno_id)
+    dados = await resumo_usuario(pool, aluno["id"], "aluno")
+    anot = await _listar_anotacoes(pool, aluno["id"])
+    return {
+        "usuario": {"id": str(aluno["id"]), "nome": aluno["nome"], "email": aluno["email"],
+                    "role": aluno["role"], "desde": aluno["created_at"].isoformat()},
+        **dados, "anotacoes": anot,
+    }
+
+
+async def _listar_anotacoes(pool, aluno_id):
+    rows = await pool.fetch(
+        """SELECT m.id, m.texto, m.created_at, u.nome AS autor_nome, u.role AS autor_role
+           FROM mentoria_anotacoes m LEFT JOIN usuarios u ON u.id = m.autor_id
+           WHERE m.aluno_id = $1 ORDER BY m.created_at DESC LIMIT 100""",
+        aluno_id,
+    )
+    return [{"id": str(r["id"]), "texto": r["texto"], "created_at": r["created_at"].isoformat(),
+             "autor_nome": r["autor_nome"], "autor_role": r["autor_role"]} for r in rows]
+
+
+@router.get("/alunos/{aluno_id}/anotacoes")
+async def anotacoes(aluno_id: str, usuario=Depends(_exigir_docente)):
+    pool = await _pool_ou_503()
+    aluno = await _aluno_ou_404(pool, aluno_id)
+    return {"anotacoes": await _listar_anotacoes(pool, aluno["id"])}
+
+
+class AnotacaoReq(BaseModel):
+    texto: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/alunos/{aluno_id}/anotacoes")
+async def nova_anotacao(aluno_id: str, req: AnotacaoReq, usuario=Depends(_exigir_docente)):
+    pool = await _pool_ou_503()
+    aluno = await _aluno_ou_404(pool, aluno_id)
+    row = await pool.fetchrow(
+        "INSERT INTO mentoria_anotacoes (aluno_id, autor_id, texto) VALUES ($1, $2, $3) RETURNING id, created_at",
+        aluno["id"], usuario["id"], req.texto.strip(),
+    )
+    await registrar_atividade(pool, usuario["id"], "anotacao_mentor",
+                              titulo=f"Anotação sobre {aluno['nome']}", detalhe={"aluno_id": str(aluno["id"])})
+    return {"id": str(row["id"]), "created_at": row["created_at"].isoformat()}
+
+
+class PresencaReq(BaseModel):
+    jitsi_room_id: str = Field(min_length=1, max_length=200)
+    nome: Optional[str] = None
+
+
+@router.post("/presenca")
+async def registrar_presenca(req: PresencaReq, usuario=Depends(get_usuario_atual)):
+    """Chamado quando alguém entra numa sala de mentoria. Ignora repetição em 30 min."""
+    pool = await _pool_ou_503()
+    sala = await pool.fetchrow(
+        "SELECT id, nome, criada_por FROM salas_mentoria WHERE jitsi_room_id = $1", req.jitsi_room_id
+    )
+    sala_id = sala["id"] if sala else None
+    titulo = (sala["nome"] if sala else None) or req.nome or "Sala de mentoria"
+    professor_id = sala["criada_por"] if sala else None
+
+    recente = await pool.fetchval(
+        """SELECT id FROM aulas_mentoria WHERE usuario_id = $1 AND titulo = $2
+             AND (sala_id IS NOT DISTINCT FROM $3) AND data_aula > NOW() - INTERVAL '30 minutes'""",
+        usuario["id"], titulo, sala_id,
+    )
+    if recente:
+        return {"id": str(recente), "status": "ja_registrado"}
+
+    row = await pool.fetchrow(
+        """INSERT INTO aulas_mentoria (usuario_id, sala_id, professor_id, titulo, assunto, data_aula, status)
+           VALUES ($1, $2, $3, $4, $5, NOW(), 'assistida') RETURNING id""",
+        usuario["id"], sala_id, professor_id, titulo, req.jitsi_room_id,
+    )
+    await registrar_atividade(pool, usuario["id"], "sala_entrada", titulo=titulo,
+                              detalhe={"jitsi_room_id": req.jitsi_room_id})
+    return {"id": str(row["id"]), "status": "registrado"}
+
+
+class PreferenciasReq(BaseModel):
+    data_prova: Optional[str] = None   # YYYY-MM-DD; vazio/null remove
+
+
+@router.patch("/preferencias")
+async def salvar_preferencias(req: PreferenciasReq, usuario=Depends(get_usuario_atual)):
+    pool = await _pool_ou_503()
+    valor = (req.data_prova or "").strip() or None
+    if valor:
+        try:
+            date.fromisoformat(valor)
+        except ValueError:
+            raise HTTPException(400, "Data inválida. Use o formato AAAA-MM-DD.")
+    await pool.execute(
+        """INSERT INTO banco_aluno (usuario_id, preferencias) VALUES ($1, $2::jsonb)
+           ON CONFLICT (usuario_id) DO UPDATE
+             SET preferencias = COALESCE(banco_aluno.preferencias, '{}'::jsonb) || $2::jsonb,
+                 updated_at = NOW()""",
+        usuario["id"], json.dumps({"data_prova": valor}),
+    )
+    return {"ok": True, "data_prova": valor}

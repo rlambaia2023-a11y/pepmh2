@@ -47,12 +47,25 @@ export default function MentoriaPage() {
         body: JSON.stringify({ nome: nomeSala, max_participantes: 12 }),
       });
       const data = await res.json();
-      if (res.ok) { setSalaAtiva(data); }
+      if (res.ok) { setSalaAtiva(data); registrarPresenca(data); }
     } finally { setCriando(false); }
+  }
+
+  // Registra a presença no histórico (aluno e professor) — sem travar a entrada
+  function registrarPresenca(sala: Sala) {
+    const token = localStorage.getItem('mt_token');
+    const room = sala.jitsi_room_id || sala.sala_id;
+    if (!token || !room) return;
+    fetch('/api/historico/presenca', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jitsi_room_id: room, nome: sala.nome }),
+    }).catch(() => {});
   }
 
   function entrarSala(sala: Sala) {
     setSalaAtiva(sala);
+    registrarPresenca(sala);
   }
 
   const canCreate = user?.role === 'admin' || user?.role === 'professor' || user?.role === 'mentor';

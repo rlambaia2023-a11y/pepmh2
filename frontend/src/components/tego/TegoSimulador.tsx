@@ -77,6 +77,10 @@ export function TegoSimulador() {
   const [dificuldade, setDificuldade] = useState("medio");
   const [questao, setQuestao] = useState<QuestaoEstruturada | null>(null);
   const [erro, setErro] = useState("");
+  const [meta, setMeta] = useState<{ questao_id?: string; area_id?: number; topico?: string; dificuldade?: string }>({});
+  const [inicio, setInicio] = useState<number>(0);
+  const [registro, setRegistro] = useState<{ distribuicao: Record<string, number>; total: number; salvo: boolean } | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
   const [respostaSelecionada, setRespostaSelecionada] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -86,7 +90,8 @@ export function TegoSimulador() {
     setQuestao(null);
     setErro("");
     try {
-      const data = await tegoPost<{ questao?: string; estruturada?: QuestaoEstruturada; fonte?: string }>(
+      const data = await tegoPost<{ questao?: string; estruturada?: QuestaoEstruturada; fonte?: string;
+        questao_id?: string; area_id?: number; topico?: string; dificuldade?: string }>(
         "gerar-questao",
         { area_id: areaId, topico, dificuldade },
       );
@@ -98,12 +103,38 @@ export function TegoSimulador() {
         throw new Error("A IA devolveu a questão incompleta. Clique em Gerar Questão de novo.");
       }
       setQuestao(q);
+      setMeta({ questao_id: data.questao_id, area_id: data.area_id ?? areaId, topico: data.topico ?? topico, dificuldade: data.dificuldade ?? dificuldade });
+      setInicio(Date.now());
+      setRegistro(null);
       setFase("questao");
       setRespostaSelecionada(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível gerar a questão.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Confere e grava a resposta no histórico (o gabarito oficial é conferido no servidor)
+  async function verGabarito() {
+    if (!respostaSelecionada || !questao) return;
+    setConfirmando(true);
+    try {
+      const r = await tegoPost<{ correta: boolean; gabarito: string; distribuicao: Record<string, number>; total_respostas_questao: number }>(
+        "resposta",
+        {
+          questao_id: meta.questao_id, area_id: meta.area_id, topico: meta.topico, dificuldade: meta.dificuldade,
+          resposta: respostaSelecionada, gabarito: questao.gabarito,
+          tempo_segundos: Math.round((Date.now() - inicio) / 1000),
+        },
+      );
+      setRegistro({ distribuicao: r.distribuicao ?? {}, total: r.total_respostas_questao ?? 0, salvo: true });
+      if (r.gabarito && r.gabarito !== questao.gabarito) setQuestao({ ...questao, gabarito: r.gabarito });
+    } catch {
+      setRegistro({ distribuicao: {}, total: 0, salvo: false });
+    } finally {
+      setConfirmando(false);
+      setFase("gabarito");
     }
   }
 
@@ -218,11 +249,11 @@ export function TegoSimulador() {
           <div className="flex gap-3">
             {fase === "questao" && (
               <button
-                onClick={() => setFase("gabarito")}
-                disabled={!respostaSelecionada}
+                onClick={verGabarito}
+                disabled={!respostaSelecionada || confirmando}
                 className="bg-green-600 hover:bg-green-500 disabled:bg-slate-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
               >
-                Ver gabarito
+                {confirmando ? "Conferindo…" : "Ver gabarito"}
               </button>
             )}
             <button
@@ -243,6 +274,15 @@ export function TegoSimulador() {
                   : ` — ❌ Você marcou ${respostaSelecionada}`}
               </div>
               <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-line">{explicacao}</p>
+              {registro && registro.total > 1 && (
+                <p className="text-slate-400 text-xs mt-3">
+                  Como a turma respondeu ({registro.total}):{" "}
+                  {Object.entries(registro.distribuicao).sort(([a], [b]) => a.localeCompare(b)).map(([l, p]) => `${l} ${p}%`).join(" · ")}
+                </p>
+              )}
+              {registro && !registro.salvo && (
+                <p className="text-amber-400 text-xs mt-3">Não foi possível salvar esta resposta no seu histórico.</p>
+              )}
             </div>
           )}
         </div>

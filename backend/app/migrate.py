@@ -12,11 +12,12 @@ SQL_FILES = [
     "00_auth_stub.sql",
     "schema_auth.sql",
     "schema.sql",
+    "schema_prenatal.sql",           # antes de agenda: agenda referencia gestacoes
     "schema_agenda.sql",
-    "schema_prenatal.sql",
     "schema_tego.sql",
     "schema_teleconsulta.sql",
     "migration_v2_por_usuario.sql",  # tabelas por usuario_id + mentoria + relato
+    "migration_v3_historico.sql",    # histórico unificado aluno/professor/mentor
 ]
 
 

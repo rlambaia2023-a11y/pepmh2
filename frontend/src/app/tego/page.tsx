@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { apiGet } from "@/lib/tego-api";
+import type { Historico } from "@/lib/historico-types";
 import { TegoSimulador } from "@/components/tego/TegoSimulador";
 import { TegoCasoClinico } from "@/components/tego/TegoCasoClinico";
 import { TegoFlashcards } from "@/components/tego/TegoFlashcards";
@@ -78,6 +80,17 @@ const TABS: { id: Tab; label: string; emoji: string; svg: React.ReactNode }[] = 
 
 export default function TegoPage() {
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [hist, setHist] = useState<Historico | null>(null);
+  const [erroHist, setErroHist] = useState("");
+
+  // Dados reais do aluno (antes o painel mostrava números fixos)
+  const carregarHist = useCallback(() => {
+    apiGet<Historico>("/api/historico/me")
+      .then((h) => { setHist(h); setErroHist(""); })
+      .catch((e) => setErroHist(e instanceof Error ? e.message : "Erro ao carregar o desempenho."));
+  }, []);
+  useEffect(() => { carregarHist(); }, [carregarHist]);
+  useEffect(() => { if (tab === "dashboard") carregarHist(); }, [tab, carregarHist]);
 
   return (
     <div className="min-h-screen bg-slate-900 text-white flex flex-col">
@@ -97,7 +110,9 @@ export default function TegoPage() {
             </div>
           </div>
           <div className="text-right">
-            <div className="text-xl sm:text-2xl font-bold text-green-400">73%</div>
+            <div className={`text-xl sm:text-2xl font-bold ${
+              hist?.kpis.taxa == null ? "text-slate-400" : hist.kpis.taxa >= 60 ? "text-green-400" : "text-red-400"
+            }`}>{hist?.kpis.taxa != null ? `${hist.kpis.taxa}%` : "—"}</div>
             <div className="text-xs text-slate-400">média</div>
           </div>
         </div>
@@ -125,7 +140,7 @@ export default function TegoPage() {
 
       {/* ── Conteúdo ───────────────────────────────────────────────── */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 pb-24 sm:pb-6">
-        {tab === "dashboard"  && <TegoDashboard />}
+        {tab === "dashboard"  && <TegoDashboard hist={hist} erro={erroHist} />}
         {tab === "simulador"  && <TegoSimulador />}
         {tab === "casos"      && <TegoCasoClinico />}
         {tab === "flashcards" && <TegoFlashcards />}

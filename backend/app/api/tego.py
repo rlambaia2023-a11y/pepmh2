@@ -11,6 +11,7 @@ from app.services.tego import (
     AREAS_TEGO, calcular_resultado, montar_simulado_adaptativo,
     atualizar_flashcard_sm2, nivel_flashcard, DesempenhoArea,
 )
+from app.services.historico import registrar_atividade
 from app.prompts.tego_prompts import (
     SYSTEM_TEGO,
     prompt_gerar_questao,
@@ -120,9 +121,90 @@ async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)
         except Exception as exc:
             logger.warning("Questão TEGO não persistida: %s", exc)
 
-    return {"questao": questao, "area": area, "fonte": fonte,
+    return {"questao": questao, "area": area, "area_id": req.area_id, "topico": topico,
+            "dificuldade": req.dificuldade, "fonte": fonte,
             **({"estruturada": p} if _completa(p) else {}),
             **({"questao_id": questao_id} if questao_id else {})}
+
+
+# ── REGISTRAR RESPOSTA (alimenta histórico, dashboard e comparação) ────────────
+
+class RespostaReq(BaseModel):
+    questao_id: Optional[str] = None
+    area_id: Optional[int] = None
+    topico: Optional[str] = None
+    dificuldade: Optional[str] = None
+    resposta: str
+    gabarito: Optional[str] = None      # usado só se a questão não estiver no banco
+    tempo_segundos: Optional[int] = None
+
+
+@router.post("/resposta")
+async def registrar_resposta(req: RespostaReq, usuario=Depends(get_usuario_atual)):
+    resposta = (req.resposta or "").strip().upper()[:1]
+    if resposta not in "ABCDE" or not resposta:
+        raise HTTPException(400, "Resposta inválida")
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+
+    area_id, topico, dificuldade = req.area_id, req.topico, req.dificuldade
+    gabarito = (req.gabarito or "").strip().upper()[:1] or None
+    questao_id = None
+    if req.questao_id:
+        try:
+            q = await pool.fetchrow(
+                "SELECT id, gabarito, area_id, topico, dificuldade::text AS dificuldade FROM tego_questoes WHERE id = $1::uuid",
+                req.questao_id,
+            )
+        except Exception:
+            q = None
+        if q:
+            # o gabarito oficial vem do banco, nunca do navegador
+            questao_id, gabarito = q["id"], q["gabarito"].strip().upper()
+            area_id = area_id or q["area_id"]
+            topico = topico or q["topico"]
+            dificuldade = dificuldade or q["dificuldade"]
+    if not gabarito:
+        raise HTTPException(400, "Gabarito desconhecido para esta questão")
+    if area_id is not None and area_id not in AREAS_TEGO:
+        area_id = None
+    correta = resposta == gabarito
+    tempo = req.tempo_segundos if req.tempo_segundos and 0 < req.tempo_segundos < 6 * 3600 else None
+
+    await pool.execute(
+        """INSERT INTO tego_respostas_v2
+             (usuario_id, questao_id, area_id, resposta, correta, tempo_segundos, gabarito, topico, dificuldade)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)""",
+        usuario["id"], questao_id, area_id, resposta, correta, tempo, gabarito, topico, dificuldade,
+    )
+    await pool.execute(
+        """INSERT INTO banco_aluno (usuario_id, tego_acertos, tego_total) VALUES ($1, $2, 1)
+           ON CONFLICT (usuario_id) DO UPDATE SET
+             tego_acertos = banco_aluno.tego_acertos + $2,
+             tego_total   = banco_aluno.tego_total + 1, updated_at = NOW()""",
+        usuario["id"], 1 if correta else 0,
+    )
+
+    distribuicao, total_q = {}, 0
+    if questao_id:
+        try:
+            await pool.execute(
+                """UPDATE tego_questoes SET total_respostas = COALESCE(total_respostas,0) + 1,
+                          total_acertos = COALESCE(total_acertos,0) + $2 WHERE id = $1""",
+                questao_id, 1 if correta else 0,
+            )
+        except Exception as exc:
+            logger.warning("Contador da questão não atualizado: %s", exc)
+        rows = await pool.fetch(
+            "SELECT resposta, COUNT(*) AS n FROM tego_respostas_v2 WHERE questao_id = $1 GROUP BY resposta",
+            questao_id,
+        )
+        total_q = sum(r["n"] for r in rows)
+        distribuicao = {r["resposta"].strip(): round(r["n"] * 100 / total_q) for r in rows if r["resposta"]}
+
+    return {"correta": correta, "gabarito": gabarito,
+            "distribuicao": distribuicao, "total_respostas_questao": total_q}
 
 
 # ── LISTAR ÁREAS ──────────────────────────────────────────────────────────────
@@ -221,6 +303,11 @@ async def gerar_caso(req: GerarCasoReq, usuario=Depends(get_usuario_atual)):
         raise HTTPException(400, "area_id inválido.")
     prompt = prompt_gerar_caso_clinico(area, req.topico, req.dificuldade)
     caso, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
+    if fonte != "unavailable":
+        titulo = next((l.split(":", 1)[1].strip() for l in caso.splitlines()
+                       if l.strip().upper().startswith("TÍTULO:") or l.strip().upper().startswith("TITULO:")), req.topico)
+        await registrar_atividade(await get_pool(), usuario["id"], "caso", area_id=req.area_id,
+                                  topico=req.topico, titulo=titulo.replace("*", "").strip())
     return {"caso": caso, "area": area, "fonte": fonte}
 
 
@@ -236,6 +323,9 @@ async def responder_caso(req: ResponderCasoReq, usuario=Depends(get_usuario_atua
         req.apresentacao, req.historico_chat, req.resposta_medico
     )
     resposta, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
+    if fonte != "unavailable":
+        await registrar_atividade(await get_pool(), usuario["id"], "caso_resposta",
+                                  titulo=req.resposta_medico[:160])
     return {"resposta": resposta, "fonte": fonte}
 
 
@@ -254,20 +344,80 @@ async def gerar_flashcards(req: GerarFlashcardsReq, usuario=Depends(get_usuario_
         raise HTTPException(400, "area_id inválido.")
     prompt = prompt_gerar_flashcards(area, req.topico, req.quantidade)
     cards, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
-    return {"flashcards_raw": cards, "area": area, "fonte": fonte}
+
+    # Salva os cartões do usuário para a repetição espaçada funcionar de verdade
+    salvos: list[dict] = []
+    pool = await get_pool()
+    if pool and fonte != "unavailable":
+        import re as _re
+        for bloco in [b for b in cards.split("---") if b.strip()]:
+            fm = _re.search(r"FRENTE:\s*(.+?)(?=VERSO:|$)", bloco.replace("**", ""), _re.S)
+            vm = _re.search(r"VERSO:\s*(.+?)$", bloco.replace("**", ""), _re.S)
+            if not (fm and vm):
+                continue
+            frente, verso = fm.group(1).strip(), vm.group(1).strip()
+            try:
+                row = await pool.fetchrow(
+                    """INSERT INTO tego_flashcards_v2 (usuario_id, area_id, topico, frente, verso)
+                       VALUES ($1, $2, $3, $4, $5) RETURNING id""",
+                    usuario["id"], req.area_id, req.topico, frente, verso,
+                )
+                salvos.append({"id": str(row["id"]), "frente": frente, "verso": verso})
+            except Exception as exc:
+                logger.warning("Flashcard não salvo: %s", exc)
+        if salvos:
+            await registrar_atividade(pool, usuario["id"], "flashcards", area_id=req.area_id, topico=req.topico,
+                                      titulo=f"{len(salvos)} flashcards: {req.topico}")
+    return {"flashcards_raw": cards, "area": area, "fonte": fonte, "cards": salvos}
+
+
+@router.get("/flashcards/pendentes")
+async def flashcards_pendentes(usuario=Depends(get_usuario_atual)):
+    """Cartões do usuário com revisão vencida (hoje ou antes)."""
+    pool = await get_pool()
+    if not pool:
+        return {"cards": []}
+    rows = await pool.fetch(
+        """SELECT id, frente, verso, area_id, topico, nivel, intervalo_dias, facilidade
+           FROM tego_flashcards_v2 WHERE usuario_id = $1 AND proxima_revisao <= CURRENT_DATE
+           ORDER BY proxima_revisao, created_at LIMIT 50""",
+        usuario["id"],
+    )
+    return {"cards": [{**dict(r), "id": str(r["id"]), "facilidade": float(r["facilidade"])} for r in rows]}
 
 
 class AtualizarFlashcardReq(BaseModel):
-    intervalo_atual: int
-    facilidade_atual: float
+    intervalo_atual: int = 1
+    facilidade_atual: float = 2.5
     qualidade: int   # 0-5
+    flashcard_id: Optional[str] = None
 
 
 @router.post("/flashcards/atualizar")
-async def atualizar_flashcard(req: AtualizarFlashcardReq):
+async def atualizar_flashcard(req: AtualizarFlashcardReq, usuario=Depends(get_usuario_atual)):
+    intervalo_atual, facilidade_atual = req.intervalo_atual, req.facilidade_atual
+    pool = await get_pool()
+    row = None
+    if pool and req.flashcard_id:
+        try:
+            row = await pool.fetchrow(
+                "SELECT id, intervalo_dias, facilidade FROM tego_flashcards_v2 WHERE id = $1::uuid AND usuario_id = $2",
+                req.flashcard_id, usuario["id"],
+            )
+        except Exception:
+            row = None
+        if row:  # usa o estado salvo do cartão, não valores fixos
+            intervalo_atual, facilidade_atual = row["intervalo_dias"], float(row["facilidade"])
     intervalo, facilidade, proxima = atualizar_flashcard_sm2(
-        req.intervalo_atual, req.facilidade_atual, req.qualidade
+        intervalo_atual, facilidade_atual, max(0, min(5, req.qualidade))
     )
+    if row:
+        await pool.execute(
+            """UPDATE tego_flashcards_v2 SET intervalo_dias = $2, facilidade = $3, proxima_revisao = $4,
+                      nivel = $5, total_revisoes = total_revisoes + 1, ultima_revisao = NOW()
+               WHERE id = $1""",
+            row["id"], intervalo, facilidade, proxima, nivel_flashcard(intervalo),
+        )
     return {
         "novo_intervalo": intervalo,
         "nova_facilidade": facilidade,
@@ -290,6 +440,9 @@ async def resumo_topico(req: ResumoReq, usuario=Depends(get_usuario_atual)):
         raise HTTPException(400, "area_id inválido.")
     prompt = prompt_resumo_topico(area, req.topico)
     resumo, fonte = await gerar_resposta(prompt, SYSTEM_TEGO)
+    if fonte != "unavailable":
+        await registrar_atividade(await get_pool(), usuario["id"], "resumo", area_id=req.area_id,
+                                  topico=req.topico, titulo=f"Resumo: {req.topico}")
     return {"resumo": resumo, "area": area, "topico": req.topico, "fonte": fonte}
 
 

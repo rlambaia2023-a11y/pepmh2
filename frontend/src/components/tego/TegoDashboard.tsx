@@ -1,21 +1,22 @@
 "use client";
 
-const AREAS = [
-  { id: 1,  nome: "Obstetrícia Normal",        sigla: "OBN", taxa: 82, total: 45 },
-  { id: 2,  nome: "Obstetrícia Alto Risco",    sigla: "OAR", taxa: 68, total: 40 },
-  { id: 3,  nome: "Ginecologia Geral",         sigla: "GIN", taxa: 75, total: 30 },
-  { id: 4,  nome: "GO Oncológica",             sigla: "GOO", taxa: 55, total: 20 },
-  { id: 5,  nome: "Reprodução Humana",         sigla: "RHA", taxa: 61, total: 16 },
-  { id: 6,  nome: "Endocrinologia Ginecol.",   sigla: "END", taxa: 70, total: 12 },
-  { id: 7,  nome: "Mastologia",               sigla: "MAS", taxa: 48, total: 10 },
-  { id: 8,  nome: "Uroginecologia",           sigla: "URO", taxa: 42, total:  8 },
-  { id: 9,  nome: "IST / Infecções",          sigla: "IST", taxa: 78, total:  8 },
-  { id: 10, nome: "Contracepção",             sigla: "CON", taxa: 90, total:  6 },
-  { id: 11, nome: "Climatério",               sigla: "CLI", taxa: 65, total:  6 },
-  { id: 12, nome: "Medicina Fetal",           sigla: "MFE", taxa: 50, total:  4 },
-];
+import Link from "next/link";
+import type { Historico } from "@/lib/historico-types";
 
-function BarraTaxa({ taxa }: { taxa: number }) {
+const SIGLAS: Record<number, string> = {
+  1: "OBN", 2: "OAR", 3: "GIN", 4: "GOO", 5: "RHA", 6: "END",
+  7: "MAS", 8: "URO", 9: "IST", 10: "CON", 11: "CLI", 12: "MFE",
+};
+
+function BarraTaxa({ taxa }: { taxa: number | null }) {
+  if (taxa === null) {
+    return (
+      <div className="flex items-center gap-2 flex-1">
+        <div className="flex-1 bg-slate-700 rounded-full h-2" />
+        <span className="text-xs w-10 text-right text-slate-500">—</span>
+      </div>
+    );
+  }
   const cor = taxa >= 70 ? "bg-green-500" : taxa >= 50 ? "bg-yellow-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2 flex-1">
@@ -29,20 +30,31 @@ function BarraTaxa({ taxa }: { taxa: number }) {
   );
 }
 
-export function TegoDashboard() {
-  const media = Math.round(AREAS.reduce((s, a) => s + a.taxa, 0) / AREAS.length);
-  const criticas = AREAS.filter((a) => a.taxa < 60).map((a) => a.nome);
-  const fortes = AREAS.filter((a) => a.taxa >= 75).map((a) => a.nome);
+export function TegoDashboard({ hist, erro }: { hist: Historico | null; erro?: string }) {
+  if (erro) {
+    return <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl p-4">{erro}</div>;
+  }
+  if (!hist) {
+    return <div className="text-slate-400 text-sm">Carregando seu desempenho…</div>;
+  }
+  const AREAS = hist.por_area.map((a) => ({
+    id: a.area_id, nome: a.nome, sigla: SIGLAS[a.area_id] ?? "—", taxa: a.taxa, total: a.total,
+  }));
+  const media = hist.kpis.taxa;
+  const estudadas = AREAS.filter((a) => a.taxa !== null && a.total >= 3);
+  const criticas = estudadas.filter((a) => (a.taxa as number) < 60).map((a) => a.nome);
+  const fortes = estudadas.filter((a) => (a.taxa as number) >= 75).map((a) => a.nome);
+  const dias = hist.preferencias.dias_ate_prova;
 
   return (
     <div className="space-y-5">
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Média geral",     value: `${media}%`,  cor: media >= 60 ? "text-green-400" : "text-red-400" },
-          { label: "Questões feitas", value: "205",         cor: "text-blue-400" },
-          { label: "Flashcards",      value: "48 hoje",     cor: "text-purple-400" },
-          { label: "Dias até TEGO",   value: "87",          cor: "text-orange-400" },
+          { label: "Média geral",     value: media !== null ? `${media}%` : "—", cor: media === null ? "text-slate-400" : media >= 60 ? "text-green-400" : "text-red-400" },
+          { label: "Questões feitas", value: String(hist.kpis.questoes),         cor: "text-blue-400" },
+          { label: "Flashcards",      value: `${hist.flashcards.pendentes_hoje} hoje`, cor: "text-purple-400" },
+          { label: "Dias até TEGO",   value: dias !== null ? String(dias) : "definir", cor: "text-orange-400" },
         ].map((k) => (
           <div key={k.label} className="bg-slate-800 rounded-xl p-4 text-center border border-slate-700">
             <div className={`text-2xl font-bold ${k.cor}`}>{k.value}</div>
@@ -55,7 +67,7 @@ export function TegoDashboard() {
       <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
         <h3 className="font-semibold text-white mb-4">📊 Desempenho por Área</h3>
         <div className="space-y-3">
-          {AREAS.sort((a, b) => a.taxa - b.taxa).map((area) => (
+          {[...AREAS].sort((a, b) => (a.taxa ?? 101) - (b.taxa ?? 101)).map((area) => (
             <div key={area.id} className="flex items-center gap-3">
               <span className="text-xs text-slate-400 w-10 text-right font-mono">{area.sigla}</span>
               <span className="text-sm text-slate-300 w-44 truncate">{area.nome}</span>
@@ -75,15 +87,43 @@ export function TegoDashboard() {
               {criticas.map((a) => <li key={a} className="text-red-300 text-sm">• {a}</li>)}
             </ul>
           ) : (
-            <p className="text-red-300 text-sm">Nenhuma área crítica 🎉</p>
+            <p className="text-red-300 text-sm">
+              {estudadas.length ? "Nenhuma área crítica 🎉" : "Responda pelo menos 3 questões numa área para avaliar."}
+            </p>
           )}
         </div>
         <div className="bg-green-950/30 border border-green-800 rounded-xl p-4">
           <h4 className="text-green-400 font-semibold text-sm mb-2">✅ Pontos fortes (≥75%)</h4>
-          <ul className="space-y-1">
-            {fortes.map((a) => <li key={a} className="text-green-300 text-sm">• {a}</li>)}
-          </ul>
+          {fortes.length ? (
+            <ul className="space-y-1">
+              {fortes.map((a) => <li key={a} className="text-green-300 text-sm">• {a}</li>)}
+            </ul>
+          ) : (
+            <p className="text-green-300 text-sm">Ainda sem área acima de 75%.</p>
+          )}
         </div>
+      </div>
+
+      {/* Gineco x Obstetrícia — regra da prova: mínimo 60% em cada */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {(["ginecologia", "obstetricia"] as const).map((k) => {
+          const g = hist.grandes_areas[k];
+          return (
+            <div key={k} className="bg-slate-800 rounded-xl border border-slate-700 p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-white">{k === "ginecologia" ? "Ginecologia" : "Obstetrícia"}</span>
+                <span className="text-xs text-slate-400">{g.total} questões · meta 60%</span>
+              </div>
+              <BarraTaxa taxa={g.taxa} />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="text-center">
+        <Link href="/historico" className="text-indigo-300 hover:text-indigo-200 text-sm underline">
+          Ver histórico completo →
+        </Link>
       </div>
     </div>
   );

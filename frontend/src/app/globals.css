@@ -249,6 +249,8 @@ h3 { font-size: .98rem; font-weight: 700; }
 @media (max-width: 900px) {
   .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .g3.collapse, .g2.collapse { grid-template-columns: 1fr; }
+  /* "collapse" conflita com o utilitário do Tailwind (visibility: collapse) — use g-stack-m */
+  .g3.g-stack-m, .g2.g-stack-m { grid-template-columns: 1fr; }
 }
 
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

@@ -294,8 +294,8 @@ async def webauthn_register(body: dict, usuario=Depends(get_usuario_atual)):
         raise HTTPException(status_code=400, detail="Desafio expirado — tente novamente")
 
     try:
-        from webauthn.helpers.structs import RegistrationCredential
-        cred = RegistrationCredential.parse_raw(json.dumps(body))
+        # webauthn 2.x: o parser aceita o JSON da credencial direto (parse_raw era da API antiga)
+        cred = {k: v for k, v in body.items() if k != "deviceName"}
         verification = webauthn.verify_registration_response(
             credential=cred,
             expected_challenge=challenge,
@@ -379,8 +379,7 @@ async def webauthn_login(body: dict):
         raise HTTPException(status_code=401, detail="Credencial biométrica não encontrada")
 
     try:
-        from webauthn.helpers.structs import AuthenticationCredential
-        cred = AuthenticationCredential.parse_raw(json.dumps(body))
+        cred = {k: v for k, v in body.items() if k not in ("deviceName", "email")}
         verification = webauthn.verify_authentication_response(
             credential=cred,
             expected_challenge=challenge,

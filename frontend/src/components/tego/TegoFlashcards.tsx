@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { tegoPost } from "@/lib/tego-api";
+import { useEffect, useState } from "react";
+import { tegoGet, tegoPost } from "@/lib/tego-api";
 
 const AREAS = [
   { id: 2, nome: "Obstetrícia Alto Risco" }, { id: 4, nome: "GO Oncológica" },
@@ -9,7 +9,7 @@ const AREAS = [
   { id: 7, nome: "Mastologia" },              { id: 8, nome: "Uroginecologia" },
 ];
 
-type Card = { frente: string; verso: string };
+type Card = { id?: string; frente: string; verso: string };
 type Qualidade = 1 | 2 | 3 | 4 | 5;
 
 export function TegoFlashcards() {
@@ -20,12 +20,29 @@ export function TegoFlashcards() {
   const [virado, setVirado] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fase, setFase] = useState<"config" | "estudo">("config");
+  const [pendentes, setPendentes] = useState<Card[]>([]);
+
+  // Cartões salvos com revisão vencida (repetição espaçada entre sessões)
+  async function carregarPendentes() {
+    try {
+      const r = await tegoGet<{ cards: Card[] }>("flashcards/pendentes");
+      setPendentes(r.cards ?? []);
+    } catch { /* sem pendentes */ }
+  }
+  useEffect(() => { carregarPendentes(); }, []);
+
+  function revisarPendentes() {
+    setCards(pendentes);
+    setIdx(0);
+    setVirado(false);
+    setFase("estudo");
+  }
 
   async function gerarCards() {
     if (!topico.trim()) return;
     setLoading(true);
     try {
-      const data = await tegoPost<{ flashcards_raw: string }>("flashcards/gerar", { area_id: areaId, topico, quantidade: 10 });
+      const data = await tegoPost<{ flashcards_raw: string; cards?: Card[] }>("flashcards/gerar", { area_id: areaId, topico, quantidade: 10 });
 
       // Parse do texto ---\nFRENTE: ...\nVERSO: ...\n---
       const raw: Card[] = [];
@@ -36,7 +53,8 @@ export function TegoFlashcards() {
         if (f && v) raw.push({ frente: f, verso: v });
       }
 
-      setCards(raw);
+      // usa os cartões já salvos pelo servidor (com id) quando disponíveis
+      setCards(data.cards && data.cards.length ? data.cards : raw);
       setIdx(0);
       setVirado(false);
       setFase("estudo");
@@ -48,11 +66,12 @@ export function TegoFlashcards() {
   }
 
   async function responder(qualidade: Qualidade) {
-    tegoPost("flashcards/atualizar", { intervalo_atual: 1, facilidade_atual: 2.5, qualidade }).catch(() => {});
+    tegoPost("flashcards/atualizar", { flashcard_id: cards[idx]?.id, intervalo_atual: 1, facilidade_atual: 2.5, qualidade }).catch(() => {});
     setVirado(false);
     if (idx + 1 >= cards.length) {
       setFase("config");
       setCards([]);
+      carregarPendentes();
     } else {
       setIdx((i) => i + 1);
     }
@@ -80,6 +99,13 @@ export function TegoFlashcards() {
             className="w-full bg-purple-600 hover:bg-purple-500 disabled:bg-slate-700 text-white py-2.5 rounded-lg font-medium text-sm">
             {loading ? "⏳ Gerando flashcards..." : "🃏 Gerar 10 flashcards"}
           </button>
+
+          {pendentes.length > 0 && (
+            <button onClick={revisarPendentes}
+              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-lg font-medium text-sm">
+              🔁 Revisar {pendentes.length} {pendentes.length === 1 ? "cartão pendente" : "cartões pendentes"} de hoje
+            </button>
+          )}
         </div>
       )}
 
