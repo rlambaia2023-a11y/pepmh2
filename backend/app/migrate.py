@@ -22,6 +22,7 @@ SQL_FILES = [
     "migration_v5_confirmacao_email.sql",            # código de confirmação no cadastro
     "migration_v6_modulos_clinicos.sql",
     "migration_v7_link_meet.sql",                     # link do Google Meet em salas e teleconsultas
+    "migration_v8_config.sql",                        # configurações do sistema
 ]
 
 

@@ -279,6 +279,10 @@ export default function SalaPage() {
                      className="bg-green-600 hover:bg-green-500 text-white px-6 py-3 rounded-xl font-medium">
                     Entrar no Google Meet ↗
                   </a>
+                  <button onClick={() => setLinkMeet(null)} className="text-slate-300 text-sm underline mt-2">
+                    Problema com o Meet? Usar o Jitsi aqui mesmo
+                  </button>
+                  <p className="text-slate-500 text-xs max-w-xs">A outra pessoa precisa tocar nessa mesma opção para vocês se encontrarem no Jitsi.</p>
                 </div>
               ) : (
                 <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta PEPMH2" />

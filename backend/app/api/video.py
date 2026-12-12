@@ -18,11 +18,32 @@ SALA_PRINCIPAL = "MentoriaTEGO-Principal-2026"
 import os as _os
 
 
-def _meet_principal() -> str | None:
+_JITSI_PRINCIPAL = f"https://meet.jit.si/{SALA_PRINCIPAL}"
+
+
+async def _meet_principal() -> str | None:
+    """Link do Meet da Sala Principal: o salvo pelo admin no sistema; senão a variável do Railway."""
+    pool = await get_pool()
+    if pool:
+        try:
+            row = await pool.fetchrow("SELECT valor FROM config_sistema WHERE chave = 'meet_sala_principal'")
+            if row is not None:
+                return row["valor"] or None   # salvo vazio = admin escolheu só Jitsi
+        except Exception:
+            pass
     try:
         return normalizar_link_meet(_os.getenv("MEET_LINK_PRINCIPAL", ""))
     except Exception:
         return None
+
+
+def _principal(meet: str | None) -> dict:
+    return {
+        "id": None, "sala_id": SALA_PRINCIPAL, "jitsi_room_id": SALA_PRINCIPAL,
+        "nome": "Sala Principal — MENTORIA TEGO", "max_participantes": 12, "ativa": True, "principal": True,
+        "url": meet or _JITSI_PRINCIPAL, "url_meet": meet, "url_jitsi": _JITSI_PRINCIPAL,
+        "provedor": "google_meet" if meet else "jitsi",
+    }
 
 
 class CriarSalaReq(BaseModel):
@@ -33,13 +54,26 @@ class CriarSalaReq(BaseModel):
 
 @router.get("/sala-principal")
 async def sala_principal(usuario=Depends(get_usuario_atual)):
-    return {
-        "sala_id": SALA_PRINCIPAL,
-        "url": _meet_principal() or f"https://meet.jit.si/{SALA_PRINCIPAL}",
-        "provedor": "google_meet" if _meet_principal() else "jitsi",
-        "nome": "Sala Principal — MENTORIA TEGO",
-        "max_participantes": 12,
-    }
+    return _principal(await _meet_principal())
+
+
+class LinkPrincipalReq(BaseModel):
+    link_meet: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.patch("/sala-principal/link")
+async def trocar_link_principal(req: LinkPrincipalReq, usuario=Depends(get_usuario_atual)):
+    """Admin define (ou apaga, ficando só Jitsi) o Google Meet da Sala Principal."""
+    if usuario["role"] != "admin":
+        raise HTTPException(403, "Só o administrador muda a Sala Principal.")
+    link = normalizar_link_meet(req.link_meet)
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    await pool.execute(
+        """INSERT INTO config_sistema (chave, valor, atualizado_em) VALUES ('meet_sala_principal', $1, NOW())
+           ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, atualizado_em = NOW()""", link or "")
+    return _principal(link)
 
 
 @router.post("/criar-sala")
@@ -68,6 +102,7 @@ async def criar_sala(req: CriarSalaReq, usuario=Depends(get_usuario_atual)):
         "db_id": sala_id_db,
         "jitsi_room_id": room_id,
         "url": link_meet or f"https://meet.jit.si/{room_id}",
+        "url_meet": link_meet, "url_jitsi": f"https://meet.jit.si/{room_id}",
         "provedor": "google_meet" if link_meet else "jitsi",
         "nome": req.nome,
         "criada_por": usuario["nome"],
@@ -98,19 +133,10 @@ async def listar_salas(usuario=Depends(get_usuario_atual)):
         )
         salas = [dict(r) for r in rows]
 
-    # Sempre inclui a sala principal
-    principal = {
-        "id": None,
-        "nome": "Sala Principal — MENTORIA TEGO",
-        "jitsi_room_id": SALA_PRINCIPAL,
-        "url": _meet_principal() or f"https://meet.jit.si/{SALA_PRINCIPAL}",
-        "max_participantes": 12,
-        "ativa": True,
-        "principal": True,
-        "provedor": "google_meet" if _meet_principal() else "jitsi",
-    }
-    return [principal] + [
+    # Sempre inclui a sala principal; toda sala oferece Jitsi, e Meet quando houver link
+    return [_principal(await _meet_principal())] + [
         {**s, "url": s.get("link_externo") or f"https://meet.jit.si/{s['jitsi_room_id']}",
+         "url_meet": s.get("link_externo"), "url_jitsi": f"https://meet.jit.si/{s['jitsi_room_id']}",
          "provedor": "google_meet" if s.get("link_externo") else "jitsi", "principal": False}
         for s in salas
     ]
@@ -133,7 +159,8 @@ async def trocar_link_sala(sala_id: UUID, req: LinkSalaReq, usuario=Depends(get_
     if usuario["role"] != "admin" and str(row["criada_por"]) != str(usuario["id"]):
         raise HTTPException(403, "Só quem criou a sala pode mudar o link.")
     await pool.execute("UPDATE salas_mentoria SET link_externo = $2 WHERE id = $1", sala_id, link)
-    return {"url": link or f"https://meet.jit.si/{row['jitsi_room_id']}", "provedor": "google_meet" if link else "jitsi"}
+    jitsi = f"https://meet.jit.si/{row['jitsi_room_id']}"
+    return {"url": link or jitsi, "url_meet": link, "url_jitsi": jitsi, "provedor": "google_meet" if link else "jitsi"}
 
 
 @router.get("/link-padrao")
@@ -141,4 +168,4 @@ async def link_padrao(usuario=Depends(get_usuario_atual)):
     """Link do Google Meet padrão, para já preencher os formulários dos docentes."""
     if usuario["role"] not in ("admin", "professor", "mentor"):
         return {"link_meet": None}
-    return {"link_meet": _meet_principal()}
+    return {"link_meet": await _meet_principal()}
