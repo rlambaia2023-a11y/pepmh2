@@ -80,7 +80,12 @@ async def gerar_questao(req: GerarQuestaoReq, usuario=Depends(get_usuario_atual)
     area = AREAS_TEGO.get(req.area_id)
     if not area:
         raise HTTPException(400, f"area_id inválido. Use 1-12.")
-    topico = req.topico or area
+    # Sem tópico escolhido: sorteia um dos temas mais cobrados da área (dá variedade às questões)
+    topico = (req.topico or "").strip()
+    if not topico:
+        import random
+        from app.services.simulado import TOPICOS
+        topico = random.choice(TOPICOS.get(req.area_id) or [area])
     prompt = prompt_gerar_questao(area, topico, req.dificuldade)
     def _completa(q: dict) -> bool:
         a = q["alternativas"]

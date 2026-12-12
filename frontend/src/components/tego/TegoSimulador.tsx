@@ -73,7 +73,6 @@ type Fase = "config" | "questao" | "gabarito" | "resultado";
 export function TegoSimulador() {
   const [fase, setFase] = useState<Fase>("config");
   const [areaId, setAreaId] = useState(2);
-  const [topico, setTopico] = useState("");
   const [dificuldade, setDificuldade] = useState("medio");
   const [questao, setQuestao] = useState<QuestaoEstruturada | null>(null);
   const [erro, setErro] = useState("");
@@ -85,7 +84,6 @@ export function TegoSimulador() {
   const [loading, setLoading] = useState(false);
 
   async function gerarQuestao() {
-    if (!topico.trim()) return;
     setLoading(true);
     setQuestao(null);
     setErro("");
@@ -93,7 +91,7 @@ export function TegoSimulador() {
       const data = await tegoPost<{ questao?: string; estruturada?: QuestaoEstruturada; fonte?: string;
         questao_id?: string; area_id?: number; topico?: string; dificuldade?: string }>(
         "gerar-questao",
-        { area_id: areaId, topico, dificuldade },
+        { area_id: areaId, dificuldade },
       );
       if (data.fonte === "unavailable") {
         throw new Error("O serviço de IA está fora do ar agora. Tente de novo em alguns minutos.");
@@ -103,7 +101,7 @@ export function TegoSimulador() {
         throw new Error("A IA devolveu a questão incompleta. Clique em Gerar Questão de novo.");
       }
       setQuestao(q);
-      setMeta({ questao_id: data.questao_id, area_id: data.area_id ?? areaId, topico: data.topico ?? topico, dificuldade: data.dificuldade ?? dificuldade });
+      setMeta({ questao_id: data.questao_id, area_id: data.area_id ?? areaId, topico: data.topico, dificuldade: data.dificuldade ?? dificuldade });
       setInicio(Date.now());
       setRegistro(null);
       setFase("questao");
@@ -172,16 +170,6 @@ export function TegoSimulador() {
                 <option key={a.id} value={a.id}>{a.nome}</option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Tópico específico</label>
-            <input
-              value={topico}
-              onChange={(e) => setTopico(e.target.value)}
-              placeholder="ex: Pré-eclâmpsia, Câncer de colo, RCIU..."
-              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
           </div>
 
           <div>

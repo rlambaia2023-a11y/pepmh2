@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas
+from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia
 from app.migrate import run_migrations
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -86,6 +86,7 @@ app.include_router(historico.router,    prefix="/api/historico",    tags=["hist√
 app.include_router(simulado.router,     prefix="/api/tego/simulado-completo", tags=["simulado completo"])
 app.include_router(cronograma.router,   prefix="/api/cronograma",   tags=["cronograma"])
 app.include_router(turmas.router,       prefix="/api/turmas",       tags=["turmas"])
+app.include_router(pergunte_ia.router,  prefix="/api/pergunte-ia",  tags=["pergunte √† IA"])
 
 
 @app.get("/health")

@@ -23,6 +23,7 @@ SQL_FILES = [
     "migration_v6_modulos_clinicos.sql",
     "migration_v7_link_meet.sql",                     # link do Google Meet em salas e teleconsultas
     "migration_v8_config.sql",                        # configurações do sistema
+    "migration_v9_pergunte_ia.sql",                   # página Pergunte à IA (professores)
 ]
 
 
