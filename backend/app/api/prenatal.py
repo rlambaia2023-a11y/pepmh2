@@ -1,5 +1,6 @@
+import json
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date
@@ -10,6 +11,7 @@ from app.services.prenatal import (
 )
 from app.services.medgemma import gerar_resposta
 from app.services.db import get_pool
+from app.api.auth import get_usuario_atual
 from app.prompts.prenatal_go import (
     SYSTEM_PRENATAL,
     prompt_consulta_prenatal,
@@ -34,23 +36,39 @@ class IgRequest(BaseModel):
 
 
 @router.post("/ig-dpp")
-async def calcular_ig(req: IgRequest):
-    hoje = date.fromisoformat(req.data_consulta) if req.data_consulta else date.today()
+async def calcular_ig(req: IgRequest, usuario=Depends(get_usuario_atual)):
+    def _data(valor, nome):
+        try:
+            return date.fromisoformat(valor)
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{nome} inválida. Use o formato AAAA-MM-DD.")
+
+    hoje = _data(req.data_consulta, "Data da consulta") if req.data_consulta else date.today()
 
     ig_dum = None
     if req.dum:
-        ig_dum = calcular_ig_dum(date.fromisoformat(req.dum), hoje)
+        dum = _data(req.dum, "DUM")
+        if dum > hoje:
+            raise HTTPException(400, "A DUM não pode ser depois da data da consulta.")
+        if (hoje - dum).days > 45 * 7:
+            raise HTTPException(400, "A DUM informada dá mais de 45 semanas. Confira a data.")
+        ig_dum = calcular_ig_dum(dum, hoje)
 
     ig_usg = None
-    if req.usg_semanas is not None and req.data_usg:
-        ig_usg = calcular_ig_usg(
-            req.usg_semanas,
-            req.usg_dias or 0,
-            date.fromisoformat(req.data_usg),
-            hoje,
-        )
+    if req.usg_semanas is not None or req.data_usg:
+        if req.usg_semanas is None or not req.data_usg:
+            raise HTTPException(400, "Para usar a USG, informe a data do exame e a IG medida (semanas e dias).")
+        if not (4 <= req.usg_semanas <= 42) or not (0 <= (req.usg_dias or 0) <= 6):
+            raise HTTPException(400, "IG da USG fora do intervalo (semanas de 4 a 42, dias de 0 a 6).")
+        data_usg = _data(req.data_usg, "Data da USG")
+        if data_usg > hoje:
+            raise HTTPException(400, "A data da USG não pode ser depois da data da consulta.")
+        ig_usg = calcular_ig_usg(req.usg_semanas, req.usg_dias or 0, data_usg, hoje)
 
-    adotada, justificativa = ig_adotada(ig_dum, ig_usg)
+    if ig_dum is None and ig_usg is None:
+        raise HTTPException(400, "Informe a DUM ou os dados da ultrassonografia.")
+    usg_no_exame = req.usg_semanas * 7 + (req.usg_dias or 0) if ig_usg else None
+    adotada, justificativa = ig_adotada(ig_dum, ig_usg, usg_no_exame)
 
     # Texto explicativo da IA
     prompt = prompt_ig_dpp_detalhado(
@@ -82,6 +100,9 @@ class ConsultaRequest(BaseModel):
     texto_livre: str
     ig_semanas: int
     ig_dias: int = 0
+    paciente_nome: Optional[str] = None
+    semanas_desde_ultima: Optional[float] = None
+    ttgo_1h: Optional[float] = None
     historico: dict = {}
     # Vitais
     pa_sistolica: Optional[int] = None
@@ -104,9 +125,14 @@ class ConsultaRequest(BaseModel):
 
 
 @router.post("/consulta")
-async def registrar_consulta(req: ConsultaRequest):
+async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_atual)):
     from app.services.prenatal import IdadeGestacional
     from datetime import date, timedelta
+
+    if not req.texto_livre.strip():
+        raise HTTPException(400, "Descreva a consulta no campo de texto.")
+    if not (0 <= req.ig_semanas <= 45) or not (0 <= req.ig_dias <= 6):
+        raise HTTPException(400, "IG inválida (semanas de 0 a 45, dias de 0 a 6).")
 
     ig = IdadeGestacional(
         semanas=req.ig_semanas,
@@ -132,6 +158,8 @@ async def registrar_consulta(req: ConsultaRequest):
         proteinuria=req.proteinuria,
         ila=req.ila,
         colo_mm=req.colo_mm,
+        semanas_desde_ultima=req.semanas_desde_ultima,
+        ttgo_1h=req.ttgo_1h,
     )
 
     prompt = prompt_consulta_prenatal(
@@ -144,28 +172,24 @@ async def registrar_consulta(req: ConsultaRequest):
 
     soap, fonte = await gerar_resposta(prompt, SYSTEM_PRENATAL)
 
-    # Persiste em consultas_prenatal se banco disponível
+    # Persiste na tabela por usuário (cada médico só vê as próprias consultas)
     consulta_id = None
     pool = await get_pool()
     if pool:
         try:
             row = await pool.fetchrow(
                 """
-                INSERT INTO consultas_prenatal
-                  (ig_semanas, ig_dias, peso_kg, pa_sistolica, pa_diastolica, fc,
-                   bcf, movimentacao, altura_uterina_cm, edema,
-                   texto_livre, soap_subjetivo, soap_objetivo, soap_avaliacao, soap_plano,
-                   alertas, ia_fonte)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+                INSERT INTO consultas_prenatal_usuario
+                  (usuario_id, paciente_nome, ig_semanas, ig_dias, peso_kg, pa_sistolica, pa_diastolica,
+                   altura_uterina_cm, bcf, texto_livre, soap_plano, alertas)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
                 RETURNING id
                 """,
-                req.ig_semanas, req.ig_dias,
-                req.peso_atual, req.pa_sistolica, req.pa_diastolica, None,
-                req.bcf, req.movimentacao, req.altura_uterina, req.edema,
-                req.texto_livre,
-                None, None, None, soap,
-                str([{"nivel": a.nivel, "mensagem": a.mensagem} for a in alertas]),
-                fonte,
+                usuario["id"], (req.paciente_nome or "").strip() or None, req.ig_semanas, req.ig_dias,
+                req.peso_atual, req.pa_sistolica, req.pa_diastolica, req.altura_uterina, req.bcf,
+                req.texto_livre, soap,
+                json.dumps([{"nivel": a.nivel, "mensagem": a.mensagem, "conduta": a.conduta} for a in alertas],
+                           ensure_ascii=False),
             )
             consulta_id = str(row["id"])
         except Exception as exc:
@@ -188,7 +212,7 @@ class ExamesRequest(BaseModel):
 
 
 @router.post("/exames-indicados")
-async def exames_indicados(req: ExamesRequest):
+async def exames_indicados(req: ExamesRequest, usuario=Depends(get_usuario_atual)):
     prompt = prompt_exames_trimestre(req.ig_semanas, req.historico)
     resultado, fonte = await gerar_resposta(prompt, SYSTEM_PRENATAL)
     return {"resultado": resultado, "fonte": fonte}
@@ -202,7 +226,7 @@ class UsgRequest(BaseModel):
 
 
 @router.post("/interpretar-usg")
-async def interpretar_usg(req: UsgRequest):
+async def interpretar_usg(req: UsgRequest, usuario=Depends(get_usuario_atual)):
     prompt = prompt_interpretar_usg(req.dados, req.ig_atual)
     resultado, fonte = await gerar_resposta(prompt, SYSTEM_PRENATAL)
     return {"resultado": resultado, "fonte": fonte}
@@ -217,6 +241,6 @@ class DmgRequest(BaseModel):
 
 
 @router.post("/dmg")
-async def avaliar_dmg(req: DmgRequest):
+async def avaliar_dmg(req: DmgRequest, usuario=Depends(get_usuario_atual)):
     resultado = diagnosticar_dmg(req.glicemia_jejum, req.ttgo_1h, req.ttgo_2h)
     return resultado

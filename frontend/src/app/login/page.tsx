@@ -3,12 +3,15 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 // ─── Cookie helpers ───────────────────────────────────────────────────────
-function setAuthCookie() {
+function setAuthCookie(token?: string) {
   // Session cookie — sem max-age, some ao fechar o browser
   document.cookie = 'mt_auth2=1; path=/; SameSite=Strict';
+  // Token também em cookie de sessão: os intermediários (/api/...) usam quando a tela não manda o cabeçalho
+  if (token) document.cookie = `mt_tok=${encodeURIComponent(token)}; path=/; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}`;
 }
 function clearAuthCookie() {
   document.cookie = 'mt_auth2=; path=/; max-age=0; SameSite=Strict';
+  document.cookie = 'mt_tok=; path=/; max-age=0; SameSite=Strict';
 }
 
 // ─── WebAuthn helpers ─────────────────────────────────────────────────────
@@ -243,7 +246,7 @@ function LoginContent() {
       }
       localStorage.setItem('mt_token', data.access_token);
       localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
-      setAuthCookie();
+      setAuthCookie(data.access_token);
       if (bioAvailable && !hasLocalCredential()) {
         setPendingToken(data.access_token);
         setOfferBio(true);
@@ -263,7 +266,7 @@ function LoginContent() {
     const data = result.data!;
     localStorage.setItem('mt_token', data.access_token as string);
     localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
-    setAuthCookie();
+    setAuthCookie(data.access_token as string);
     router.replace(nextRoute);
   }
 

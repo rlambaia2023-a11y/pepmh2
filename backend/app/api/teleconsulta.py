@@ -71,15 +71,17 @@ async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
     try:
         rows = await pool.fetch(
             """
-            SELECT id, paciente_nome, data_hora, duracao_min, motivo,
-                   cid_confirmado, status, created_at
+            SELECT id, paciente_nome, paciente_contato, data_hora, duracao_min, motivo,
+                   cid_confirmado, status, link_sala, link_token, notas, created_at
             FROM atendimentos_teleconsulta
             WHERE usuario_id = $1
             ORDER BY data_hora DESC
+            LIMIT 200
             """,
             usuario["id"],
         )
-        return {"atendimentos": [dict(r) for r in rows]}
+        return {"atendimentos": [{**dict(r), "id": str(r["id"]), "data_hora": r["data_hora"].isoformat(),
+                                  "created_at": r["created_at"].isoformat()} for r in rows]}
     except Exception as exc:
         logger.error("Erro ao listar atendimentos: %s", exc)
         return {"atendimentos": []}
@@ -95,7 +97,12 @@ class CriarSessaoReq(BaseModel):
 
 @router.post("/criar")
 async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atual)):
-    dt = datetime.fromisoformat(req.agendada_para) if req.agendada_para else None
+    if not req.nome_pac.strip():
+        raise HTTPException(400, "Informe o nome da paciente.")
+    try:
+        dt = datetime.fromisoformat(req.agendada_para.replace("Z", "+00:00")) if req.agendada_para else None
+    except ValueError:
+        raise HTTPException(400, "Data e hora inválidas.")
     sessao = await criar_sessao(
         medico_id=str(usuario["id"]),
         paciente_id="",
@@ -106,22 +113,21 @@ async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atu
     link_pac = url_sala_paciente("", sessao["link_token"])
     # Registra na tabela de atendimentos
     pool = await get_pool()
-    if pool:
-        try:
-            await pool.execute(
-                """
-                INSERT INTO atendimentos_teleconsulta
-                  (usuario_id, paciente_nome, paciente_contato, data_hora,
-                   link_sala, status)
-                VALUES ($1, $2, $3, $4, $5, 'agendado')
-                """,
-                usuario["id"], req.nome_pac, req.paciente_contato, dt or datetime.utcnow(),
-                link_pac,
-            )
-        except Exception as exc:
-            logger.warning("Atendimento não pré-registrado: %s", exc)
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await pool.fetchrow(
+        """
+        INSERT INTO atendimentos_teleconsulta
+          (usuario_id, paciente_nome, paciente_contato, data_hora, link_sala, link_token, status)
+        VALUES ($1, $2, $3, $4, $5, $6, 'agendada')
+        RETURNING id
+        """,
+        usuario["id"], req.nome_pac.strip(), req.paciente_contato, dt or datetime.utcnow(),
+        link_pac, sessao["link_token"],
+    )
     return {
         **sessao,
+        "id": str(row["id"]),
         "link_paciente": link_pac,
         "provider_ativo": PROVIDER,
     }
@@ -137,14 +143,34 @@ class LinkReq(BaseModel):
 
 
 @router.post("/link/mensagem")
-async def gerar_mensagem_de_link(req: LinkReq):
+async def gerar_mensagem_de_link(req: LinkReq, usuario=Depends(get_usuario_atual)):
     link = url_sala_paciente("", req.link_token)
-    dt = datetime.fromisoformat(req.data_hora)
+    try:
+        dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(400, "Data e hora inválidas.")
     msg = gerar_mensagem_link(req.nome_pac, req.nome_medico, dt, link)
     return {"mensagem": msg, "link": link}
 
 
-# ── SALA DE ESPERA — PACIENTE ENTRA ───────────────────────────────────────────
+STATUS_VALIDOS = ["agendada", "sala_aberta", "paciente_aguarda", "em_andamento",
+                  "encerrada", "cancelada", "falha_tecnica"]
+
+
+async def _atendimento_do_medico(pool, ref: str, usuario):
+    """Aceita o id do atendimento ou o token do link da sala."""
+    try:
+        row = await pool.fetchrow(
+            "SELECT * FROM atendimentos_teleconsulta WHERE usuario_id = $2 AND (link_token = $1 OR id::text = $1)",
+            ref, usuario["id"])
+    except Exception:
+        row = None
+    if not row:
+        raise HTTPException(404, "Teleconsulta não encontrada.")
+    return row
+
+
+# ── SALA DE ESPERA — PACIENTE ENTRA (pública: a paciente não tem login) ─────
 
 class EntrarEsperaReq(BaseModel):
     link_token: str
@@ -155,7 +181,18 @@ class EntrarEsperaReq(BaseModel):
 
 @router.post("/espera/entrar")
 async def entrar_sala_espera(req: EntrarEsperaReq):
-    # Em produção: valida token no BD, registra entrada
+    pool = await get_pool()
+    if pool:
+        row = await pool.fetchrow(
+            "SELECT id, status FROM atendimentos_teleconsulta WHERE link_token = $1", req.link_token)
+        if not row:
+            raise HTTPException(404, "Link inválido ou expirado. Peça um novo link à clínica.")
+        if row["status"] in ("encerrada", "cancelada"):
+            raise HTTPException(410, "Esta teleconsulta já foi encerrada.")
+        if row["status"] in ("agendada", "sala_aberta"):
+            await pool.execute(
+                "UPDATE atendimentos_teleconsulta SET status = 'paciente_aguarda', atualizado_em = NOW() WHERE id = $1",
+                row["id"])
     return {
         "status": "aguardando",
         "mensagem": "Você está na sala de espera. O médico será notificado.",
@@ -167,38 +204,41 @@ async def entrar_sala_espera(req: EntrarEsperaReq):
 
 class AdmitirReq(BaseModel):
     teleconsulta_id: str
-    paciente_id: str
+    paciente_id: Optional[str] = None
 
 
 @router.post("/espera/admitir")
-async def admitir_paciente(req: AdmitirReq):
-    return {
-        "status": "admitida",
-        "mensagem": "Paciente admitida. Iniciando conexão...",
-    }
+async def admitir_paciente(req: AdmitirReq, usuario=Depends(get_usuario_atual)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await _atendimento_do_medico(pool, req.teleconsulta_id, usuario)
+    await pool.execute(
+        "UPDATE atendimentos_teleconsulta SET status = 'em_andamento', atualizado_em = NOW() WHERE id = $1", row["id"])
+    return {"status": "admitida", "mensagem": "Paciente admitida. Iniciando conexão..."}
 
 
 # ── ATUALIZAR STATUS ──────────────────────────────────────────────────────────
 
 class StatusReq(BaseModel):
     teleconsulta_id: str
-    novo_status: str    # 'sala_aberta' | 'em_andamento' | 'encerrada' | ...
+    novo_status: str
     notas_durante: Optional[str] = None
 
 
 @router.post("/status")
-async def atualizar_status(req: StatusReq):
-    statuses_validos = [
-        "agendada", "sala_aberta", "paciente_aguarda",
-        "em_andamento", "encerrada", "cancelada", "falha_tecnica",
-    ]
-    if req.novo_status not in statuses_validos:
-        raise HTTPException(400, f"Status inválido. Válidos: {statuses_validos}")
-    return {
-        "teleconsulta_id": req.teleconsulta_id,
-        "status": req.novo_status,
-        "atualizado_em": datetime.now().isoformat(),
-    }
+async def atualizar_status(req: StatusReq, usuario=Depends(get_usuario_atual)):
+    if req.novo_status not in STATUS_VALIDOS:
+        raise HTTPException(400, f"Status inválido. Válidos: {STATUS_VALIDOS}")
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await _atendimento_do_medico(pool, req.teleconsulta_id, usuario)
+    await pool.execute(
+        """UPDATE atendimentos_teleconsulta SET status = $2, atualizado_em = NOW(),
+                  notas = COALESCE($3, notas) WHERE id = $1""",
+        row["id"], req.novo_status, req.notas_durante)
+    return {"teleconsulta_id": str(row["id"]), "status": req.novo_status, "atualizado_em": datetime.now().isoformat()}
 
 
 # ── NOTAS DURANTE A CONSULTA ──────────────────────────────────────────────────
@@ -209,12 +249,14 @@ class NotasReq(BaseModel):
 
 
 @router.post("/notas")
-async def salvar_notas(req: NotasReq):
-    return {
-        "teleconsulta_id": req.teleconsulta_id,
-        "notas_salvas": True,
-        "caracteres": len(req.notas),
-    }
+async def salvar_notas(req: NotasReq, usuario=Depends(get_usuario_atual)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    row = await _atendimento_do_medico(pool, req.teleconsulta_id, usuario)
+    await pool.execute(
+        "UPDATE atendimentos_teleconsulta SET notas = $2, atualizado_em = NOW() WHERE id = $1", row["id"], req.notas)
+    return {"teleconsulta_id": str(row["id"]), "notas_salvas": True, "caracteres": len(req.notas)}
 
 
 # ── VERIFICAR PROVIDER ────────────────────────────────────────────────────────

@@ -39,9 +39,14 @@ class SlotsReq(BaseModel):
 
 @router.post("/slots")
 async def slots_disponiveis(req: SlotsReq):
-    data = date.fromisoformat(req.data)
-    hi = time.fromisoformat(req.hora_inicio)
-    hf = time.fromisoformat(req.hora_fim)
+    try:
+        data = date.fromisoformat(req.data)
+        hi = time.fromisoformat(req.hora_inicio)
+        hf = time.fromisoformat(req.hora_fim)
+    except ValueError:
+        raise HTTPException(400, "Data ou horário inválido.")
+    if hf <= hi or not (5 <= req.intervalo_min <= 240):
+        raise HTTPException(400, "Horário final deve ser depois do inicial e o intervalo entre 5 e 240 min.")
 
     slots = gerar_slots_dia(
         data=data,
@@ -75,6 +80,8 @@ class RetornoPreNatalReq(BaseModel):
 
 @router.post("/retorno-prenatal")
 async def calcular_retorno_prenatal(req: RetornoPreNatalReq):
+    if not (0 <= req.ig_semanas <= 45):
+        raise HTTPException(400, "IG inválida.")
     return proxima_consulta_prenatal(req.ig_semanas, req.ig_dias)
 
 
@@ -89,85 +96,167 @@ class RetornosGestacaoReq(BaseModel):
 
 @router.post("/retornos-gestacao")
 async def gerar_todos_retornos(req: RetornosGestacaoReq):
+    try:
+        d_atual, d_dum = date.fromisoformat(req.data_consulta_atual), date.fromisoformat(req.dum)
+        date.fromisoformat(req.data_parto_prevista)
+    except ValueError:
+        raise HTTPException(400, "Datas inválidas. Use AAAA-MM-DD.")
     retornos = gerar_retornos_prenatal(
-        data_primeira_consulta=date.fromisoformat(req.data_consulta_atual),
-        dum=date.fromisoformat(req.dum),
+        data_primeira_consulta=d_atual,
+        dum=d_dum,
         ig_atual_semanas=req.ig_atual_semanas,
         data_parto_prevista=date.fromisoformat(req.data_parto_prevista),
     )
     return {"retornos": retornos, "total": len(retornos)}
 
 
-# ── CRIAR CONSULTA ────────────────────────────────────────────────────────────
+# ── CONSULTAS DO USUÁRIO (gravadas por médico) ───────────────────────────────
+
+STATUS_CONSULTA = {"agendada", "confirmada", "em_atendimento", "realizada",
+                   "cancelada_medico", "cancelada_paciente", "falta"}
+
 
 class CriarConsultaReq(BaseModel):
-    paciente_id: str
+    paciente_nome: Optional[str] = None
+    paciente: Optional[str] = None             # nome usado pela tela
+    paciente_id: Optional[str] = None          # compatibilidade
     tipo: str
-    data_hora: str              # ISO datetime
+    data_hora: str                             # ISO datetime
     duracao_min: Optional[int] = None
     motivo: Optional[str] = None
     ig_prevista: Optional[str] = None
+    status: str = "agendada"
     gestacao_id: Optional[str] = None
     origem: str = "medico"
+
+
+def _dt(valor: str) -> datetime:
+    try:
+        return datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        raise HTTPException(400, "Data e hora inválidas.")
+
+
+def _consulta(r) -> dict:
+    status = r["status"] or "agendada"
+    if status == "agendado":
+        status = "agendada"
+    return {
+        "id": str(r["id"]), "paciente": r["paciente_nome"] or "", "tipo": r["tipo"],
+        "data_hora": r["data_hora"].isoformat(), "duracao_min": r["duracao_min"], "status": status,
+        "motivo": r["motivo"] or "", "ig_prevista": r["ig_prevista"] or None,
+        "cor": TIPOS_CONSULTA.get(r["tipo"], {}).get("cor"),
+    }
+
+
+async def _pool():
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    return pool
 
 
 @router.post("/consulta")
 async def criar_consulta(req: CriarConsultaReq, usuario=Depends(get_usuario_atual)):
     if req.tipo not in TIPOS_CONSULTA:
         raise HTTPException(400, f"Tipo inválido. Válidos: {list(TIPOS_CONSULTA)}")
+    nome = (req.paciente_nome or req.paciente or "").strip()
+    if not nome:
+        raise HTTPException(400, "Informe o nome da paciente.")
+    status = req.status if req.status in STATUS_CONSULTA else "agendada"
     duracao = req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]
-    pool = await get_pool()
-    consulta_id = None
-    if pool:
-        try:
-            dt = datetime.fromisoformat(req.data_hora)
-            row = await pool.fetchrow(
-                """
-                INSERT INTO agenda_usuario
-                  (usuario_id, titulo, tipo, data_hora, duracao_min,
-                   paciente_nome, observacoes)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
-                RETURNING id
-                """,
-                usuario["id"],
-                req.motivo or req.tipo,
-                req.tipo, dt, duracao,
-                req.motivo, req.ig_prevista,
-            )
-            consulta_id = str(row["id"])
-        except Exception as exc:
-            logger.warning("Consulta não persistida: %s", exc)
-    return {
-        "status": "agendado",
-        "tipo": req.tipo,
-        "data_hora": req.data_hora,
-        "duracao_min": duracao,
-        "cor": TIPOS_CONSULTA[req.tipo]["cor"],
-        **({"id": consulta_id} if consulta_id else {}),
-    }
+    pool = await _pool()
+    row = await pool.fetchrow(
+        """INSERT INTO agenda_usuario
+             (usuario_id, titulo, tipo, data_hora, duracao_min, status, paciente_nome, motivo, ig_prevista)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING *""",
+        usuario["id"], (req.motivo or TIPOS_CONSULTA[req.tipo]["label"])[:200], req.tipo, _dt(req.data_hora),
+        duracao, status, nome, (req.motivo or "").strip() or None, (req.ig_prevista or "").strip() or None,
+    )
+    return {"status": "agendado", **_consulta(row), "consulta": _consulta(row)}
 
 
 @router.get("/minha-agenda")
-async def minha_agenda(usuario=Depends(get_usuario_atual)):
-    """Lista compromissos do usuário autenticado."""
-    pool = await get_pool()
-    if not pool:
-        return {"eventos": []}
+async def minha_agenda(inicio: Optional[str] = None, fim: Optional[str] = None,
+                       usuario=Depends(get_usuario_atual)):
+    """Consultas e compromissos do usuário (opcionalmente num intervalo de datas)."""
+    pool = await _pool()
+    args, filtro = [usuario["id"]], ""
+    if inicio:
+        args.append(_dt(inicio)); filtro += f" AND data_hora >= ${len(args)}"
+    if fim:
+        args.append(_dt(fim)); filtro += f" AND data_hora < ${len(args)}"
+    rows = await pool.fetch(
+        f"""SELECT * FROM agenda_usuario WHERE usuario_id = $1 {filtro} ORDER BY data_hora ASC LIMIT 2000""", *args)
+    consultas = [_consulta(r) for r in rows]
+    return {"consultas": consultas, "eventos": [
+        {"id": str(r["id"]), "titulo": r["titulo"], "tipo": r["tipo"], "data_hora": r["data_hora"].isoformat(),
+         "duracao_min": r["duracao_min"], "status": r["status"], "paciente_nome": r["paciente_nome"],
+         "observacoes": r["observacoes"], "link_sala": r["link_sala"]} for r in rows]}
+
+
+class AtualizarConsultaReq(BaseModel):
+    paciente: Optional[str] = None
+    tipo: Optional[str] = None
+    data_hora: Optional[str] = None
+    duracao_min: Optional[int] = None
+    motivo: Optional[str] = None
+    ig_prevista: Optional[str] = None
+    status: Optional[str] = None
+
+
+@router.patch("/consulta/{consulta_id}")
+async def atualizar_consulta(consulta_id: str, req: AtualizarConsultaReq, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    campos: dict = {}
+    if req.paciente is not None:
+        if not req.paciente.strip():
+            raise HTTPException(400, "Informe o nome da paciente.")
+        campos["paciente_nome"] = req.paciente.strip()
+    if req.tipo is not None:
+        if req.tipo not in TIPOS_CONSULTA:
+            raise HTTPException(400, "Tipo inválido.")
+        campos["tipo"] = req.tipo
+    if req.data_hora is not None:
+        campos["data_hora"] = _dt(req.data_hora)
+    if req.duracao_min is not None:
+        campos["duracao_min"] = max(5, min(480, req.duracao_min))
+    if req.motivo is not None:
+        campos["motivo"] = req.motivo.strip() or None
+    if req.ig_prevista is not None:
+        campos["ig_prevista"] = req.ig_prevista.strip() or None
+    if req.status is not None:
+        if req.status not in STATUS_CONSULTA:
+            raise HTTPException(400, "Status inválido.")
+        campos["status"] = req.status
+    if not campos:
+        raise HTTPException(400, "Nada para alterar.")
+    sets = ", ".join(f"{k} = ${i + 3}" for i, k in enumerate(campos))
     try:
-        rows = await pool.fetch(
-            """
-            SELECT id, titulo, tipo, data_hora, duracao_min, status,
-                   paciente_nome, observacoes, link_sala, created_at
-            FROM agenda_usuario
-            WHERE usuario_id = $1
-            ORDER BY data_hora ASC
-            """,
-            usuario["id"],
-        )
-        return {"eventos": [dict(r) for r in rows]}
-    except Exception as exc:
-        logger.error("Erro ao listar agenda: %s", exc)
-        return {"eventos": []}
+        row = await pool.fetchrow(
+            f"UPDATE agenda_usuario SET {sets}, updated_at = NOW() WHERE id = $1::uuid AND usuario_id = $2 RETURNING *",
+            consulta_id, usuario["id"], *campos.values())
+    except HTTPException:
+        raise
+    except Exception:
+        row = None
+    if not row:
+        raise HTTPException(404, "Consulta não encontrada.")
+    return {"consulta": _consulta(row)}
+
+
+@router.delete("/consulta/{consulta_id}")
+async def excluir_consulta(consulta_id: str, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    try:
+        r = await pool.execute("DELETE FROM agenda_usuario WHERE id = $1::uuid AND usuario_id = $2",
+                               consulta_id, usuario["id"])
+    except Exception:
+        r = "DELETE 0"
+    if r == "DELETE 0":
+        raise HTTPException(404, "Consulta não encontrada.")
+    return {"ok": True}
 
 
 # ── LEMBRETE ──────────────────────────────────────────────────────────────────
@@ -183,7 +272,7 @@ class LembreteReq(BaseModel):
 
 @router.post("/lembrete/mensagem")
 async def gerar_lembrete(req: LembreteReq):
-    dt = datetime.fromisoformat(req.data_hora)
+    dt = _dt(req.data_hora)
     msg = gerar_mensagem_lembrete(
         req.nome_paciente, req.nome_medico, dt, req.tipo, req.ig, req.antecedencia
     )
@@ -199,7 +288,10 @@ class SemanaReq(BaseModel):
 
 @router.post("/semana")
 async def visao_semana(req: SemanaReq):
-    inicio = date.fromisoformat(req.data_inicio)
+    try:
+        inicio = date.fromisoformat(req.data_inicio)
+    except ValueError:
+        raise HTTPException(400, "Data inválida. Use AAAA-MM-DD.")
     dias = []
     for i in range(7):
         d = inicio + timedelta(days=i)

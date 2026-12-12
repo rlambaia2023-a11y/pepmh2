@@ -16,6 +16,7 @@ interface Props {
   onSubmit: (dados: {
     texto: string;
     tipo: string;
+    paciente?: string;
     historico?: Record<string, unknown>;
   }) => void;
   loading: boolean;
@@ -23,6 +24,7 @@ interface Props {
 
 export function ProntuarioForm({ onSubmit, loading }: Props) {
   const [texto, setTexto] = useState("");
+  const [paciente, setPaciente] = useState("");
   const [tipo, setTipo] = useState("ginecologica");
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
   const [historico, setHistorico] = useState({
@@ -41,6 +43,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
     onSubmit({
       texto,
       tipo,
+      paciente: paciente.trim() || undefined,
       historico: mostrarHistorico
         ? {
             ...historico,
@@ -55,6 +58,13 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
       <h2 className="font-semibold text-slate-700 text-lg">📋 Relato Clínico</h2>
+
+      <div>
+        <label htmlFor="pront-paciente" className="block text-sm font-medium text-slate-600 mb-1">Paciente</label>
+        <input id="pront-paciente" value={paciente} onChange={(e) => setPaciente(e.target.value)} maxLength={200}
+          placeholder="Nome da paciente (para encontrar o prontuário depois)"
+          className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+      </div>
 
       {/* Tipo de consulta */}
       <div>

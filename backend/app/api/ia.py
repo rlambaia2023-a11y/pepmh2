@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.services.medgemma import gerar_resposta
+from app.api.auth import get_usuario_atual
 from app.prompts.soap_go import (
     SYSTEM_GO, prompt_soap, prompt_ig_dpp, prompt_risco_pe
 )
@@ -23,7 +24,7 @@ class SoapResponse(BaseModel):
 
 
 @router.post("/soap", response_model=SoapResponse)
-async def gerar_soap(req: SoapRequest):
+async def gerar_soap(req: SoapRequest, usuario=Depends(get_usuario_atual)):
     if not req.texto_livre.strip():
         raise HTTPException(400, "texto_livre não pode estar vazio.")
     prompt = prompt_soap(req.texto_livre, req.tipo_consulta, req.historico)
@@ -41,7 +42,7 @@ class IgRequest(BaseModel):
 
 
 @router.post("/ig-dpp")
-async def calcular_ig(req: IgRequest):
+async def calcular_ig(req: IgRequest, usuario=Depends(get_usuario_atual)):
     prompt = prompt_ig_dpp(req.dum, req.usg_semanas, req.usg_dias, req.data_consulta)
     resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
     return {"resultado": resultado, "fonte": fonte}
@@ -54,7 +55,7 @@ class RiscoPERequest(BaseModel):
 
 
 @router.post("/risco-pe")
-async def avaliar_risco_pe(req: RiscoPERequest):
+async def avaliar_risco_pe(req: RiscoPERequest, usuario=Depends(get_usuario_atual)):
     prompt = prompt_risco_pe(req.dados)
     resultado, fonte = await gerar_resposta(prompt, SYSTEM_GO)
     return {"resultado": resultado, "fonte": fonte}
@@ -68,7 +69,9 @@ class DiagRequest(BaseModel):
 
 
 @router.post("/diagnostico-diferencial")
-async def diagnostico_diferencial(req: DiagRequest):
+async def diagnostico_diferencial(req: DiagRequest, usuario=Depends(get_usuario_atual)):
+    if not req.descricao.strip():
+        raise HTTPException(400, "Descreva o caso clínico.")
     prompt = f"""Área: {req.area.upper()}
 
 Caso clínico:

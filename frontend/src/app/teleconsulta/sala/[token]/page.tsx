@@ -23,6 +23,8 @@ export default function SalaPage() {
   const [camAtiva, setCamAtiva] = useState(true);
   const [painelNotas, setPainelNotas] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [avisoNotas, setAvisoNotas] = useState("");
+  const [linkInvalido, setLinkInvalido] = useState("");
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // URL do Jitsi — em produção vem do backend via /api/teleconsulta/espera
@@ -37,15 +39,36 @@ export default function SalaPage() {
       }, 800);
     } else {
       setChat((c) => [...c, { role: "sistema", texto: "Você está na sala de espera. O médico será notificado.", ts: new Date().toISOString() }]);
+      // Avisa o consultório que a paciente chegou (e confere se o link vale)
+      fetch("/api/teleconsulta/espera/entrar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ link_token: token, nome_pac: "Paciente" }),
+      }).then(async (r) => {
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          setLinkInvalido(d.detail || "Link inválido ou expirado.");
+        }
+      }).catch(() => {});
     }
   }, [isMedico]);
 
+  function status(novo: string) {
+    if (!isMedico) return;
+    fetch("/api/teleconsulta/status", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teleconsulta_id: token, novo_status: novo }),
+    }).catch(() => {});
+  }
+
   function entrarChamada() {
+    status("em_andamento");
     setFase("chamada");
     setChat((c) => [...c, { role: "sistema", texto: "Conexão iniciada.", ts: new Date().toISOString() }]);
   }
 
   function encerrar() {
+    if (isMedico && notas.trim()) salvarNotas();
+    status("encerrada");
     setFase("encerrada");
     setChat((c) => [...c, { role: "sistema", texto: "Teleconsulta encerrada.", ts: new Date().toISOString() }]);
   }
@@ -57,11 +80,30 @@ export default function SalaPage() {
   }
 
   async function salvarNotas() {
-    await fetch("/api/teleconsulta/notas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teleconsulta_id: token, notas }),
-    });
+    setAvisoNotas("Salvando…");
+    try {
+      const r = await fetch("/api/teleconsulta/notas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teleconsulta_id: token, notas }),
+      });
+      const d = await r.json().catch(() => ({}));
+      setAvisoNotas(r.ok ? "Notas salvas ✓" : (d.detail || "As notas não foram salvas."));
+    } catch {
+      setAvisoNotas("Sem conexão: as notas não foram salvas.");
+    }
+  }
+
+  if (linkInvalido && !isMedico) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-6">
+        <div className="text-center space-y-3 max-w-sm">
+          <div className="text-5xl">🔗</div>
+          <h2 className="text-white text-xl font-semibold">Não foi possível entrar</h2>
+          <p className="text-slate-400 text-sm">{linkInvalido}</p>
+        </div>
+      </div>
+    );
   }
 
   if (fase === "encerrada") {
@@ -261,8 +303,9 @@ export default function SalaPage() {
                     onClick={salvarNotas}
                     className="w-full bg-slate-600 hover:bg-slate-500 text-slate-200 py-1.5 rounded-lg text-xs"
                   >
-                    Salvar rascunho
+                    Salvar notas
                   </button>
+                  {avisoNotas && <p className="text-xs text-slate-400 mt-1 text-center">{avisoNotas}</p>}
                 </div>
               )}
             </div>

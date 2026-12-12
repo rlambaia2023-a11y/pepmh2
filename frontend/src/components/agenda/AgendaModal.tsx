@@ -33,10 +33,11 @@ interface AgendaModalProps {
   consulta?: Consulta | null;
   dataInicial?: Date | null;
   onFechar: () => void;
-  onSalvar: (dados: Partial<Consulta>) => void;
+  onSalvar: (dados: Partial<Consulta>) => void | Promise<void>;
+  onExcluir?: () => Promise<void>;
 }
 
-export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: AgendaModalProps) {
+export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExcluir }: AgendaModalProps) {
   const isEdicao = !!consulta;
 
   // Formato local para input datetime-local
@@ -59,6 +60,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: Agend
   const [status, setStatus] = useState(consulta?.status ?? "agendada");
   const [retornoInfo, setRetornoInfo] = useState<{ descricao: string; dias: number } | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState("");
 
   // Atualiza duração quando tipo muda
   useEffect(() => {
@@ -76,7 +78,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: Agend
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ig_semanas: semanas }),
         })
-          .then((r) => r.json())
+          .then((r) => (r.ok ? r.json() : Promise.reject()))
           .then((d) => setRetornoInfo({ descricao: d.descricao, dias: d.dias_ate_proximo }))
           .catch(() => setRetornoInfo(null));
       }
@@ -85,11 +87,19 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: Agend
     }
   }, [tipo, igPrevista]);
 
+  async function excluir() {
+    if (!onExcluir || !confirm("Excluir esta consulta da agenda?")) return;
+    setSalvando(true); setErroSalvar("");
+    try { await onExcluir(); }
+    catch (e) { setErroSalvar(e instanceof Error ? e.message : "Não foi possível excluir."); }
+    finally { setSalvando(false); }
+  }
+
   async function salvar() {
-    if (!paciente.trim()) return;
-    setSalvando(true);
+    if (!paciente.trim()) { setErroSalvar("Informe o nome da paciente."); return; }
+    setSalvando(true); setErroSalvar("");
     try {
-      onSalvar({
+      await onSalvar({
         paciente,
         tipo,
         data_hora: new Date(dataHora).toISOString(),
@@ -98,6 +108,8 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: Agend
         ig_prevista: igPrevista || undefined,
         status,
       });
+    } catch (e) {
+      setErroSalvar(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
       setSalvando(false);
     }
@@ -217,8 +229,18 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar }: Agend
           )}
         </div>
 
+        {erroSalvar && (
+          <div className="mx-6 mb-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erroSalvar}</div>
+        )}
+
         {/* Rodapé */}
         <div className="flex gap-3 px-6 py-4 border-t border-slate-700">
+          {isEdicao && onExcluir && (
+            <button onClick={excluir} disabled={salvando}
+              className="bg-red-900/50 hover:bg-red-800 text-red-200 px-3 py-2 rounded-lg text-sm transition-colors">
+              Excluir
+            </button>
+          )}
           <button onClick={onFechar}
             className="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 py-2 rounded-lg text-sm transition-colors">
             Cancelar

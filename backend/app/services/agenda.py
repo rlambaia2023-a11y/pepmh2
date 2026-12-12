@@ -50,7 +50,19 @@ CONSULTAS_MINIMAS_PRENATAL = [
 
 
 def proxima_consulta_prenatal(ig_semanas: int, ig_dias: int = 0) -> dict:
-    """Calcula quando deve ser a próxima consulta pré-natal."""
+    """Calcula quando deve ser a próxima consulta pré-natal (MS: mensal até 28s, quinzenal 28–36s, semanal 36–41s)."""
+    if ig_semanas >= 41:
+        # Gestação prolongada: reavaliação em até 48 h (vitalidade fetal e discussão de indução)
+        return {
+            "intervalo_semanas": 0,
+            "dias_ate_proximo": 2,
+            "descricao": "em até 48 horas",
+            "protocolo": f"IG {ig_semanas}s — gestação ≥41 semanas: reavaliar em até 48 h "
+                         "(vitalidade fetal e discutir indução)",
+        }
+    if ig_semanas < 6:
+        return {"intervalo_semanas": 4, "dias_ate_proximo": 28, "descricao": "mensal",
+                "protocolo": f"IG {ig_semanas}s — mensal"}
     for ig_min, ig_max, intervalo in PROTOCOLO_RETORNO:
         if ig_min <= ig_semanas <= ig_max:
             dias_proximo = intervalo * 7
@@ -113,7 +125,7 @@ def gerar_retornos_prenatal(
             break
 
         data_atual = data_proxima
-        ig_atual += protocolo["intervalo_semanas"]
+        ig_atual += max(1, protocolo["intervalo_semanas"])
 
     return retornos
 

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 // Rotas que nunca precisam de auth
 const PUBLIC_EXACT = new Set(["/login", "/register"]);
-const PUBLIC_PREFIX = ["/_next/", "/api/", "/icons/", "/favicon", "/manifest", "/sw.js", "/icon", "/apple-icon"];
+// /teleconsulta/sala/ é o link que a paciente recebe: ela não tem conta no sistema
+const PUBLIC_PREFIX = ["/_next/", "/api/", "/icons/", "/favicon", "/manifest", "/sw.js", "/icon", "/apple-icon", "/teleconsulta/sala/"];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

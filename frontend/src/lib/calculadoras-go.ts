@@ -21,7 +21,7 @@ export interface ResultadoIG {
 
 export interface ResultadoPesoFetal {
   pesoGramas: number;
-  classificacao: "Abaixo do esperado" | "Adequado para idade gestacional" | "Acima do esperado";
+  classificacao: string;   // faixa de peso ao nascer — adequação à IG exige curva de percentis
 }
 
 export type NivelBishop = "verde" | "amarelo" | "laranja" | "vermelho";
@@ -55,9 +55,10 @@ function todayMidnight(): Date {
   return now;
 }
 
+// 1º trimestre até 13s6d · 2º de 14s0d a 27s6d · 3º a partir de 28s0d
 function trimestre(semanas: number): ResultadoIG["trimestre"] {
-  if (semanas < 13) return "1º Trimestre";
-  if (semanas < 27) return "2º Trimestre";
+  if (semanas < 14) return "1º Trimestre";
+  if (semanas < 28) return "2º Trimestre";
   return "3º Trimestre";
 }
 
@@ -70,7 +71,11 @@ function trimestre(semanas: number): ResultadoIG["trimestre"] {
 export function calcularIGporDUM(dum: string): ResultadoIG {
   const dumDate = parseDateLocal(dum);
   const today = todayMidnight();
-  const totalDias = Math.round(Math.abs(today.getTime() - dumDate.getTime()) / 86_400_000);
+  const diff = Math.round((today.getTime() - dumDate.getTime()) / 86_400_000);
+  if (Number.isNaN(diff)) throw new Error("Data inválida.");
+  if (diff < 0) throw new Error("A DUM não pode ser uma data futura.");
+  if (diff > 45 * 7) throw new Error("A DUM informada dá mais de 45 semanas. Confira a data.");
+  const totalDias = diff;
   const semanas = Math.floor(totalDias / 7);
   const dias = totalDias % 7;
 
@@ -102,7 +107,12 @@ export function calcularIGporUSG(
 ): ResultadoIG {
   const usgDate = parseDateLocal(dataUSG);
   const today = todayMidnight();
-  const diasDesdeUSG = Math.round(Math.abs(today.getTime() - usgDate.getTime()) / 86_400_000);
+  const diasDesdeUSG = Math.round((today.getTime() - usgDate.getTime()) / 86_400_000);
+  if (Number.isNaN(diasDesdeUSG)) throw new Error("Data inválida.");
+  if (diasDesdeUSG < 0) throw new Error("A data do USG não pode ser futura.");
+  if (semanasUSG < 4 || semanasUSG > 42 || diasUSG < 0 || diasUSG > 6) {
+    throw new Error("IG do USG fora do intervalo (semanas de 4 a 42, dias de 0 a 6).");
+  }
 
   const usgTotalDias = semanasUSG * 7 + diasUSG;
   const totalDias = usgTotalDias + diasDesdeUSG;
@@ -151,10 +161,12 @@ export function calcularPesoFetalHadlock(
   const logPeso = 1.326 - 0.00326 * ca * fl + 0.0107 * cc + 0.0438 * ca + 0.158 * fl;
   const pesoGramas = Math.round(Math.pow(10, logPeso));
 
-  let classificacao: ResultadoPesoFetal["classificacao"];
-  if (pesoGramas < 2500) classificacao = "Abaixo do esperado";
-  else if (pesoGramas <= 3500) classificacao = "Adequado para idade gestacional";
-  else classificacao = "Acima do esperado";
+  // Sem a IG não dá para dizer se o peso é adequado: a faixa abaixo é a de peso ao nascer.
+  // Para adequação (PIG/AIG/GIG), compare com a curva de percentis da IG.
+  let classificacao: string;
+  if (pesoGramas < 2500) classificacao = "Menos de 2.500 g — compare com o percentil da IG";
+  else if (pesoGramas < 4000) classificacao = "Entre 2.500 e 3.999 g — compare com o percentil da IG";
+  else classificacao = "4.000 g ou mais — macrossomia se a termo";
 
   return { pesoGramas, classificacao };
 }
@@ -169,38 +181,32 @@ export function calcularBishop(input: InputBishop): ResultadoBishop {
   const total =
     input.dilatacao + input.esvaecimento + input.consistencia + input.posicao + input.altura;
 
+  // Leitura clássica do escore (Bishop 1964): ≥8 favorável; ≤6 desfavorável.
+  // Sem percentuais de sucesso: variam muito entre populações e protocolos.
   let interpretacao: string;
   let recomendacao: string;
   let taxaSucesso: string;
   let nivel: NivelBishop;
 
-  if (total >= 9) {
-    interpretacao = "Condições Extremamente Favoráveis";
-    recomendacao = "Alto índice de sucesso na indução do parto. Condições ideais para iniciar indução.";
-    taxaSucesso = "Taxa de sucesso >90%";
+  if (total >= 8) {
+    interpretacao = "Colo favorável";
+    recomendacao = "A indução pode começar direto com ocitocina/amniotomia, conforme protocolo do serviço.";
+    taxaSucesso = "Probabilidade de parto vaginal semelhante à do trabalho de parto espontâneo.";
     nivel = "verde";
-  } else if (total >= 8) {
-    interpretacao = "Condições Muito Favoráveis";
-    recomendacao = "Boas condições cervicais. Indução tem alta probabilidade de sucesso.";
-    taxaSucesso = "Taxa de sucesso 85-90%";
-    nivel = "verde";
-  } else if (total >= 6) {
-    interpretacao = "Condições Moderadamente Favoráveis";
-    recomendacao =
-      "Condições cervicais intermediárias. Indução pode ser tentada, mas considerar amadurecimento cervical.";
-    taxaSucesso = "Taxa de sucesso 60-75%";
+  } else if (total >= 7) {
+    interpretacao = "Colo intermediário";
+    recomendacao = "Avaliar preparo cervical antes da ocitocina, conforme o caso.";
+    taxaSucesso = "Probabilidade intermediária de sucesso da indução.";
     nivel = "amarelo";
   } else if (total >= 4) {
-    interpretacao = "Condições Desfavoráveis";
-    recomendacao =
-      "Amadurecimento cervical recomendado antes da indução (misoprostol, dinoprostone ou balão).";
-    taxaSucesso = "Taxa de sucesso 40-50%";
+    interpretacao = "Colo desfavorável";
+    recomendacao = "Preparo cervical indicado antes da ocitocina (misoprostol ou método mecânico).";
+    taxaSucesso = "Menor probabilidade de parto vaginal sem preparo cervical.";
     nivel = "laranja";
   } else {
-    interpretacao = "Condições Muito Desfavoráveis";
-    recomendacao =
-      "Amadurecimento cervical OBRIGATÓRIO antes da indução. Considerar cesárea se indicação urgente.";
-    taxaSucesso = "Taxa de sucesso <30%";
+    interpretacao = "Colo muito desfavorável";
+    recomendacao = "Preparo cervical indicado; reavaliar a indicação e o momento da indução.";
+    taxaSucesso = "Baixa probabilidade de parto vaginal sem preparo cervical.";
     nivel = "vermelho";
   }
 

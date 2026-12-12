@@ -78,11 +78,15 @@ interface AgendaCalendarioProps {
   consultas?: Consulta[];
   onNovaConsulta?: (data: Date) => void;
   onConsultaClick?: (c: Consulta) => void;
+  onSalvar?: (dados: Partial<Consulta>, existente: Consulta | null) => Promise<void>;
+  onExcluir?: (c: Consulta) => Promise<void>;
 }
 
 export function AgendaCalendario({
   consultas = [],
   onConsultaClick,
+  onSalvar,
+  onExcluir,
 }: AgendaCalendarioProps) {
   const [refDate, setRefDate] = useState(new Date());
   const [modalAberto, setModalAberto] = useState(false);
@@ -226,7 +230,14 @@ export function AgendaCalendario({
           consulta={consultaSelecionada}
           dataInicial={dataSelecionada}
           onFechar={() => setModalAberto(false)}
-          onSalvar={() => setModalAberto(false)}
+          onSalvar={async (dados) => {
+            if (onSalvar) await onSalvar(dados, consultaSelecionada);
+            setModalAberto(false);
+          }}
+          onExcluir={consultaSelecionada && onExcluir ? async () => {
+            await onExcluir(consultaSelecionada);
+            setModalAberto(false);
+          } : undefined}
         />
       )}
     </div>

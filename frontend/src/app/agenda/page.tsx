@@ -1,20 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AgendaCalendario, type Consulta } from "@/components/agenda/AgendaCalendario";
-
-function mockConsultasHoje(): Consulta[] {
-  const d = new Date().toISOString().slice(0, 10);
-  return [
-    { id: "1", paciente: "Ana Paula Souza",  tipo: "pre_natal",   data_hora: `${d}T09:00:00`, duracao_min: 20, status: "confirmada",    ig_prevista: "28s3d", motivo: "Consulta de rotina pré-natal" },
-    { id: "2", paciente: "Carla Mendes",     tipo: "ginecologica", data_hora: `${d}T10:00:00`, duracao_min: 30, status: "agendada",      motivo: "Resultado de exames" },
-    { id: "3", paciente: "Beatriz Lima",     tipo: "urgencia",     data_hora: `${d}T14:30:00`, duracao_min: 45, status: "em_atendimento", motivo: "Dor pélvica intensa" },
-  ];
-}
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 
 export default function AgendaPage() {
-  const [consultas, setConsultas] = useState<Consulta[]>(() => mockConsultasHoje());
+  // Consultas reais do médico logado (antes eram exemplos fixos no código)
+  const [consultas, setConsultas] = useState<Consulta[]>([]);
   const [consultaDia, setConsultaDia] = useState<Consulta | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+
+  const carregar = useCallback(async () => {
+    setErro("");
+    try {
+      const r = await apiGet<{ consultas: Consulta[] }>("/api/agenda/minha-agenda");
+      setConsultas(r.consultas ?? []);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao carregar a agenda.");
+    } finally { setCarregando(false); }
+  }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  async function salvar(dados: Partial<Consulta>, existente: Consulta | null) {
+    if (existente) await apiPatch(`/api/agenda/consulta/${existente.id}`, dados);
+    else await apiPost("/api/agenda/consulta", dados);
+    await carregar();
+  }
+
+  async function excluir(c: Consulta) {
+    await apiDelete(`/api/agenda/consulta/${c.id}`);
+    if (consultaDia?.id === c.id) setConsultaDia(null);
+    await carregar();
+  }
 
   const hoje = new Date();
   const consultasHoje = consultas.filter(
@@ -36,6 +54,8 @@ export default function AgendaPage() {
       </nav>
 
       <div className="p-5 space-y-5">
+        {erro && <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro}</div>}
+        {carregando && <div className="text-slate-400 text-sm">Carregando agenda…</div>}
         {/* KPIs do dia */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
@@ -58,6 +78,8 @@ export default function AgendaPage() {
           <AgendaCalendario
             consultas={consultas}
             onConsultaClick={setConsultaDia}
+            onSalvar={salvar}
+            onExcluir={excluir}
           />
 
           {/* Lista do dia */}
@@ -71,7 +93,7 @@ export default function AgendaPage() {
             <div className="divide-y divide-slate-700/50 max-h-[600px] overflow-y-auto">
               {consultasHoje.length === 0 && (
                 <div className="p-6 text-center text-slate-500 text-sm">
-                  Nenhuma consulta hoje
+                  Nenhuma consulta hoje. Clique num horário do calendário para agendar.
                 </div>
               )}
               {consultasHoje.map((c) => {

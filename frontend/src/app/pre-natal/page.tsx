@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiPost } from "@/lib/tego-api";
 import { IgCard } from "@/components/prenatal/IgCard";
 import { ConsultaForm } from "@/components/prenatal/ConsultaForm";
 import { AlertasPanel } from "@/components/prenatal/AlertasPanel";
@@ -12,26 +13,29 @@ export default function PreNatalPage() {
   const [consulta, setConsulta] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<"consulta" | "exames">("consulta");
+  const [erro, setErro] = useState("");
+
+  const limpar = (e: unknown, padrao: string) =>
+    (e instanceof Error ? e.message : padrao).replace("Não foi possível carregar: ", "");
 
   async function calcularIg(dados: any) {
-    const res = await fetch("/api/prenatal/ig-dpp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(dados),
-    });
-    setIgData(await res.json());
+    setErro("");
+    try {
+      setIgData(await apiPost("/api/prenatal/ig-dpp", dados));
+    } catch (e) {
+      setIgData(null);
+      setErro(limpar(e, "Não foi possível calcular a idade gestacional."));
+    }
   }
 
   async function registrarConsulta(dados: any) {
     setLoading(true);
     setConsulta(null);
+    setErro("");
     try {
-      const res = await fetch("/api/prenatal/consulta", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dados),
-      });
-      setConsulta(await res.json());
+      setConsulta(await apiPost("/api/prenatal/consulta", dados));
+    } catch (e) {
+      setErro(limpar(e, "Não foi possível registrar a consulta."));
     } finally {
       setLoading(false);
     }
@@ -49,6 +53,8 @@ export default function PreNatalPage() {
             <p className="text-pink-500 text-sm">PEPMH2 — Ginecologia e Obstetrícia</p>
           </div>
         </div>
+
+        {erro && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro}</div>}
 
         {/* IG Card topo */}
         <IgCard onCalc={calcularIg} igData={igData} />
@@ -104,14 +110,14 @@ function ExamesPanel({ igSemanas }: { igSemanas: number }) {
 
   async function buscar() {
     setLoading(true);
-    const res = await fetch("/api/prenatal/exames-indicados", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ig_semanas: igSemanas }),
-    });
-    const data = await res.json();
-    setResultado(data.resultado);
-    setLoading(false);
+    try {
+      const data = await apiPost<{ resultado: string }>("/api/prenatal/exames-indicados", { ig_semanas: igSemanas });
+      setResultado(data.resultado);
+    } catch (e) {
+      setResultado(e instanceof Error ? `⚠️ ${e.message}` : "⚠️ Erro ao consultar.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

@@ -20,6 +20,7 @@ SQL_FILES = [
     "migration_v3_historico.sql",    # histórico unificado aluno/professor/mentor
     "migration_v4_simulado_cronograma_turmas.sql",  # simulado 120q, cronograma, turmas
     "migration_v5_confirmacao_email.sql",            # código de confirmação no cadastro
+    "migration_v6_modulos_clinicos.sql",             # prontuário, agenda, teleconsulta por usuário
 ]
 
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { apiGet, apiPost } from "@/lib/tego-api";
 
 type Sessao = {
   id: string;
@@ -21,17 +22,40 @@ const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
   cancelada:        { label: "Cancelada",          cor: "text-red-400" },
 };
 
-function mockSessoesHoje(): Sessao[] {
-  const d = new Date().toISOString().slice(0, 10);
-  return [
-    { id: "tc-1", paciente: "Ana Paula Souza", agendada_para: `${d}T09:00:00`, status: "agendada",        link_token: "abc123demo", provider: "jitsi" },
-    { id: "tc-2", paciente: "Carla Mendes",    agendada_para: `${d}T10:30:00`, status: "paciente_aguarda", link_token: "def456demo", provider: "jitsi" },
-  ];
+type Atendimento = {
+  id: string; paciente_nome: string; data_hora: string; status: string | null;
+  link_token: string | null; link_sala: string | null;
+};
+
+function paraSessao(a: Atendimento): Sessao {
+  return {
+    id: a.id, paciente: a.paciente_nome, agendada_para: a.data_hora,
+    status: a.status === "realizado" ? "encerrada" : (a.status || "agendada"),
+    link_token: a.link_token || "", provider: "jitsi",
+  };
 }
 
 export default function TeleconsultaPage() {
-  const [sessoes, setSessoes] = useState<Sessao[]>(() => mockSessoesHoje());
+  // Teleconsultas reais do médico logado (antes eram exemplos fixos no código)
+  const [sessoes, setSessoes] = useState<Sessao[]>([]);
   const [criando, setCriando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [copiado, setCopiado] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      const r = await apiGet<{ atendimentos: Atendimento[] }>("/api/teleconsulta/atendimentos");
+      setSessoes((r.atendimentos ?? []).filter((a) => a.link_token).map(paraSessao));
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao carregar as teleconsultas.");
+    }
+  }, []);
+  useEffect(() => {
+    carregar();
+    const t = setInterval(carregar, 20000);   // avisa quando a paciente entra na sala de espera
+    return () => clearInterval(t);
+  }, [carregar]);
   const [novoPaciente, setNovoPaciente] = useState("");
   const [novaData, setNovaData] = useState(() => {
     const d = new Date();
@@ -41,19 +65,16 @@ export default function TeleconsultaPage() {
 
   async function criarSessao() {
     if (!novoPaciente.trim()) return;
-    setCriando(true);
+    setCriando(true); setErro("");
     try {
-      // Em produção: POST /api/teleconsulta/criar
-      const nova: Sessao = {
-        id: `tc-${Date.now()}`,
-        paciente: novoPaciente,
+      await apiPost("/api/teleconsulta/criar", {
+        nome_pac: novoPaciente.trim(),
         agendada_para: new Date(novaData).toISOString(),
-        status: "agendada",
-        link_token: Math.random().toString(36).slice(2),
-        provider: "jitsi",
-      };
-      setSessoes((s) => [nova, ...s]);
+      });
       setNovoPaciente("");
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível criar a sala.");
     } finally {
       setCriando(false);
     }
@@ -63,7 +84,15 @@ export default function TeleconsultaPage() {
     setSessoes((s) =>
       s.map((x) => x.id === sessao.id ? { ...x, status: "sala_aberta" } : x)
     );
+    apiPost("/api/teleconsulta/status", { teleconsulta_id: sessao.id, novo_status: "sala_aberta" }).catch(() => {});
     window.open(`/teleconsulta/sala/${sessao.link_token}?medico=true`, "_blank");
+  }
+
+  async function mudarStatus(sessao: Sessao, novo: string) {
+    try {
+      await apiPost("/api/teleconsulta/status", { teleconsulta_id: sessao.id, novo_status: novo });
+      await carregar();
+    } catch (e) { setErro(e instanceof Error ? e.message : "Erro ao atualizar."); }
   }
 
   const aguardando = sessoes.filter((s) => s.status === "paciente_aguarda");
@@ -81,6 +110,7 @@ export default function TeleconsultaPage() {
       </nav>
 
       <div className="max-w-4xl mx-auto p-5 space-y-5">
+        {erro && <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro}</div>}
         {/* Alerta: pacientes aguardando */}
         {aguardando.length > 0 && (
           <div className="bg-orange-900/30 border border-orange-500/50 rounded-xl p-4 flex items-center justify-between">
@@ -158,12 +188,27 @@ export default function TeleconsultaPage() {
                   <div className="flex items-center gap-2">
                     {/* Botão copiar link da paciente */}
                     <button
-                      onClick={() => navigator.clipboard.writeText(`${window.location.origin}${linkPac}`)}
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`${window.location.origin}${linkPac}`);
+                        setCopiado(s.id); setTimeout(() => setCopiado(null), 2000);
+                      }}
                       title="Copiar link da paciente"
                       className="text-xs text-slate-400 hover:text-white border border-slate-600 px-2 py-1.5 rounded-lg transition-colors"
                     >
-                      🔗 Link
+                      {copiado === s.id ? "Copiado ✓" : "🔗 Link"}
                     </button>
+                    {["sala_aberta", "em_andamento", "paciente_aguarda"].includes(s.status) && (
+                      <button onClick={() => mudarStatus(s, "encerrada")}
+                        className="text-xs text-slate-300 hover:text-white border border-slate-600 px-2 py-1.5 rounded-lg">
+                        Encerrar
+                      </button>
+                    )}
+                    {s.status === "agendada" && (
+                      <button onClick={() => confirm("Cancelar esta teleconsulta?") && mudarStatus(s, "cancelada")}
+                        className="text-xs text-red-300 hover:text-red-200 border border-red-800 px-2 py-1.5 rounded-lg">
+                        Cancelar
+                      </button>
+                    )}
 
                     {/* Abrir sala */}
                     {["agendada", "sala_aberta", "paciente_aguarda"].includes(s.status) && (

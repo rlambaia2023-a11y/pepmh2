@@ -1,10 +1,19 @@
+"""
+Prontuário — cada médico grava e consulta apenas os próprios registros.
+
+POST /api/prontuario/criar        salva um atendimento (texto livre + SOAP gerado)
+GET  /api/prontuario/lista        últimos prontuários do usuário (busca por paciente)
+GET  /api/prontuario/{id}         um prontuário do usuário
+Registros clínicos não são apagados pela interface (guarda do prontuário).
+"""
+import json
 import logging
-from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
+from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
 
 logger = logging.getLogger(__name__)
@@ -17,9 +26,13 @@ TIPOS_VALIDOS = {
 
 
 class ProntuarioCreate(BaseModel):
-    paciente_id: str
-    tipo: str
-    texto_livre: str
+    paciente_nome: Optional[str] = Field(default=None, max_length=200)
+    paciente_id: Optional[str] = None          # compatibilidade com a versão anterior
+    tipo: str = "ginecologica"
+    texto_livre: str = Field(min_length=1, max_length=20000)
+    historico: Optional[dict] = None
+    soap: Optional[str] = None
+    fonte: Optional[str] = None
     pa_sistolica: Optional[int] = None
     pa_diastolica: Optional[int] = None
     fc: Optional[int] = None
@@ -30,67 +43,60 @@ class ProntuarioCreate(BaseModel):
     ig_dias: Optional[int] = None
 
 
-@router.post("/criar")
-async def criar_prontuario(dados: ProntuarioCreate):
-    tipo_norm = dados.tipo if dados.tipo in TIPOS_VALIDOS else "ginecologica"
+async def _pool():
     pool = await get_pool()
-    if pool:
-        try:
-            row = await pool.fetchrow(
-                """
-                INSERT INTO prontuarios
-                  (paciente_id, tipo, texto_livre,
-                   pa_sistolica, pa_diastolica, fc, peso_kg, spo2, ia_modelo)
-                VALUES ($1::uuid, $2::tipo_consulta, $3, $4, $5, $6, $7, $8, 'gemini')
-                RETURNING id, created_at
-                """,
-                dados.paciente_id, tipo_norm, dados.texto_livre,
-                dados.pa_sistolica, dados.pa_diastolica, dados.fc,
-                dados.peso_kg, dados.spo2,
-            )
-            return {
-                "status": "salvo",
-                "id": str(row["id"]),
-                "paciente_id": dados.paciente_id,
-                "tipo": tipo_norm,
-                "timestamp": row["created_at"].isoformat(),
-                "proximo_passo": "POST /api/ia/soap para gerar SOAP",
-            }
-        except Exception as exc:
-            logger.error("Erro ao salvar prontuário: %s", exc)
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    return pool
 
-    return {
-        "status": "recebido",
-        "paciente_id": dados.paciente_id,
-        "tipo": dados.tipo,
-        "timestamp": datetime.utcnow().isoformat(),
-        "proximo_passo": "POST /api/ia/soap para gerar SOAP",
-    }
+
+@router.post("/criar")
+async def criar_prontuario(dados: ProntuarioCreate, usuario=Depends(get_usuario_atual)):
+    if not dados.texto_livre.strip():
+        raise HTTPException(400, "Escreva o relato da consulta.")
+    tipo = dados.tipo if dados.tipo in TIPOS_VALIDOS else "ginecologica"
+    pool = await _pool()
+    row = await pool.fetchrow(
+        """INSERT INTO prontuarios_usuario
+             (usuario_id, paciente_nome, tipo, texto_livre, historico, soap, ia_fonte,
+              pa_sistolica, pa_diastolica, fc, peso_kg, spo2)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
+           RETURNING id, created_at""",
+        usuario["id"], (dados.paciente_nome or "").strip() or None, tipo, dados.texto_livre.strip(),
+        json.dumps(dados.historico or {}, ensure_ascii=False), dados.soap, dados.fonte,
+        dados.pa_sistolica, dados.pa_diastolica, dados.fc, dados.peso_kg, dados.spo2,
+    )
+    return {"status": "salvo", "id": str(row["id"]), "tipo": tipo, "timestamp": row["created_at"].isoformat()}
+
+
+@router.get("/lista")
+async def listar_prontuarios(busca: Optional[str] = None, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    args = [usuario["id"]]
+    filtro = ""
+    if busca and busca.strip():
+        args.append(f"%{busca.strip()}%")
+        filtro = "AND (paciente_nome ILIKE $2 OR texto_livre ILIKE $2)"
+    rows = await pool.fetch(
+        f"""SELECT id, paciente_nome, tipo, LEFT(COALESCE(soap, texto_livre), 180) AS resumo, created_at
+            FROM prontuarios_usuario WHERE usuario_id = $1 {filtro}
+            ORDER BY created_at DESC LIMIT 50""", *args)
+    return {"prontuarios": [{**dict(r), "id": str(r["id"]), "created_at": r["created_at"].isoformat()} for r in rows]}
 
 
 @router.get("/{prontuario_id}")
-async def buscar_prontuario(prontuario_id: str):
-    pool = await get_pool()
-    if pool:
-        try:
-            row = await pool.fetchrow(
-                """
-                SELECT id, paciente_id, medico_id, tipo, data_consulta,
-                       texto_livre, soap_subjetivo, soap_objetivo,
-                       soap_avaliacao, soap_plano,
-                       pa_sistolica, pa_diastolica, fc, peso_kg, spo2,
-                       cid_sugerido, cid_confirmado, ia_modelo, created_at
-                FROM prontuarios
-                WHERE id = $1::uuid
-                """,
-                prontuario_id,
-            )
-            if row is None:
-                raise HTTPException(404, "Prontuário não encontrado.")
-            return dict(row)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            logger.error("Erro ao buscar prontuário: %s", exc)
-
-    return {"id": prontuario_id, "status": "endpoint ativo — conectar ao banco"}
+async def buscar_prontuario(prontuario_id: str, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    try:
+        row = await pool.fetchrow(
+            "SELECT * FROM prontuarios_usuario WHERE id = $1::uuid AND usuario_id = $2", prontuario_id, usuario["id"])
+    except Exception:
+        row = None
+    if row is None:
+        raise HTTPException(404, "Prontuário não encontrado.")
+    d = dict(row)
+    d["id"] = str(d["id"])
+    d["usuario_id"] = str(d["usuario_id"])
+    if isinstance(d.get("historico"), str):
+        d["historico"] = json.loads(d["historico"])
+    return d

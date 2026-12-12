@@ -41,6 +41,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setMenuOpen(false); }, [pathname]);
 
   useEffect(() => {
+    // Quem entrou antes desta versão tem o login só no aparelho: cria o cookie de sessão que os módulos usam
+    try {
+      const tok = localStorage.getItem('mt_token');
+      if (tok && !document.cookie.split('; ').some(c => c.startsWith('mt_tok='))) {
+        document.cookie = `mt_tok=${encodeURIComponent(tok)}; path=/; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}`;
+      }
+    } catch { /* sem armazenamento */ }
+  }, []);
+
+  useEffect(() => {
     try {
       const raw = localStorage.getItem('mt_user');
       if (raw) setUser(JSON.parse(raw));
@@ -58,12 +68,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('mt_user');
     document.cookie = 'mt_auth2=; path=/; max-age=0; SameSite=Strict';
     document.cookie = 'mt_auth=; path=/; max-age=0; SameSite=Strict'; // limpa cookie antigo
+    document.cookie = 'mt_tok=; path=/; max-age=0; SameSite=Strict';
     setUser(null);
     router.push('/login');
   }
 
   // Oculta shell na tela de login (layout limpo)
-  if (pathname === '/login') return <>{children}</>;
+  // Sala da teleconsulta: a paciente não tem conta, então não vê o menu interno
+  if (pathname === '/login' || pathname?.startsWith('/teleconsulta/sala/')) return <>{children}</>;
 
   const nav = [
     ...NAV_BASE,

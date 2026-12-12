@@ -32,7 +32,8 @@ function TabIGDum() {
   function calcular() {
     setErro("");
     if (!dum) { setErro("Informe a DUM."); return; }
-    setResultado(calcularIGporDUM(dum));
+    try { setResultado(calcularIGporDUM(dum)); }
+    catch (e) { setResultado(null); setErro(e instanceof Error ? e.message : "Data inválida."); }
   }
 
   return (
@@ -89,7 +90,8 @@ function TabIGUsg() {
   function calcular() {
     setErro("");
     if (!dataUsg || !semanas) { setErro("Data do USG e semanas são obrigatórios."); return; }
-    setResultado(calcularIGporUSG(dataUsg, parseInt(semanas), parseInt(dias) || 0));
+    try { setResultado(calcularIGporUSG(dataUsg, parseInt(semanas), parseInt(dias) || 0)); }
+    catch (e) { setResultado(null); setErro(e instanceof Error ? e.message : "Dados inválidos."); }
   }
 
   return (

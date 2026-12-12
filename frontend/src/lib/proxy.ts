@@ -9,8 +9,11 @@ export async function proxyTo(prefix: string, req: NextRequest, method: string, 
   const { path } = await ctx.params;
   const backendPath = ["api", prefix, ...path].join("/");
   const headers: Record<string, string> = {};
+  // Login: cabeçalho da tela ou, se a tela não mandou, o cookie de sessão gravado no login
   const auth = req.headers.get("authorization");
-  if (auth) headers["Authorization"] = auth;
+  const cookieTok = req.cookies.get("mt_tok")?.value;
+  if (auth && auth !== "Bearer null" && auth !== "Bearer undefined") headers["Authorization"] = auth;
+  else if (cookieTok) headers["Authorization"] = `Bearer ${decodeURIComponent(cookieTok)}`;
 
   let body: string | undefined;
   if (method !== "GET" && method !== "DELETE") {

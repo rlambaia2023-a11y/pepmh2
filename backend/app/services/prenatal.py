@@ -58,37 +58,56 @@ def calcular_ig_usg(
     return IdadeGestacional(semanas=semanas, dias=dias, metodo="USG", dpp=dpp)
 
 
+def limite_redatacao(ig_usg_no_exame_dias: int) -> int:
+    """
+    Diferença máxima (dias) entre DUM e USG antes de redatar, pela IG NA DATA DO EXAME
+    (ACOG/AIUM/SMFM, Committee Opinion 700, 2017):
+      < 9s0d → 5 · 9s0d–13s6d → 7 · 14s0d–15s6d → 7 · 16s0d–21s6d → 10 · 22s0d–27s6d → 14 · ≥ 28s → 21
+    """
+    sem = ig_usg_no_exame_dias // 7
+    if sem < 9:
+        return 5
+    if sem < 16:
+        return 7
+    if sem < 22:
+        return 10
+    if sem < 28:
+        return 14
+    return 21
+
+
 def ig_adotada(
     ig_dum: IdadeGestacional | None,
     ig_usg: IdadeGestacional | None,
+    ig_usg_no_exame_dias: int | None = None,
 ) -> tuple[IdadeGestacional, str]:
     """
-    Critério FEBRASGO de adoção de IG:
-    - Apenas DUM disponível → usa DUM
-    - USG < 14s: diferença > 7 dias → adota USG
-    - USG 14-20s: diferença > 10 dias → adota USG
-    - USG > 20s: diferença > 14 dias → adota USG
-    - Dentro do limite de concordância → adota DUM
+    Escolhe a IG de referência. A discrepância é avaliada pela IG que a USG tinha
+    no dia do exame (não pela IG de hoje), conforme a tabela de limite_redatacao().
     """
     if ig_dum is None and ig_usg is None:
-        raise ValueError("Informe DUM ou USG.")
+        raise ValueError("Informe a DUM ou os dados da ultrassonografia.")
     if ig_dum is None:
-        return ig_usg, "USG (DUM não informada)"
+        no_exame = ig_usg_no_exame_dias if ig_usg_no_exame_dias is not None else ig_usg.total_dias
+        aviso = (" Atenção: primeira USG com 22 semanas ou mais — datação subótima; interprete com cautela."
+                 if no_exame >= 22 * 7 else "")
+        return ig_usg, f"USG (DUM não informada).{aviso}"
     if ig_usg is None:
         return ig_dum, "DUM (USG não disponível)"
 
     diff = abs(ig_dum.total_dias - ig_usg.total_dias)
-
-    if ig_usg.semanas < 14:
-        limite = 7
-    elif ig_usg.semanas < 20:
-        limite = 10
-    else:
-        limite = 14
+    no_exame = ig_usg_no_exame_dias if ig_usg_no_exame_dias is not None else ig_usg.total_dias
+    limite = limite_redatacao(no_exame)
+    sem_ex, dia_ex = divmod(no_exame, 7)
+    aviso = ""
+    if no_exame >= 22 * 7:
+        aviso = " Atenção: primeira USG com 22 semanas ou mais — datação subótima; interprete com cautela."
 
     if diff > limite:
-        return ig_usg, f"USG (discordância de {diff}d > {limite}d permitidos)"
-    return ig_dum, f"DUM (USG concorda, diff={diff}d)"
+        return ig_usg, (f"USG: diferença de {diff} dias em relação à DUM é maior que o limite de {limite} dias "
+                        f"para USG feita com {sem_ex}s{dia_ex}d.{aviso}")
+    return ig_dum, (f"DUM: a USG ({sem_ex}s{dia_ex}d no exame) confirma a DUM "
+                    f"(diferença de {diff} dias, limite de {limite}).{aviso}")
 
 
 # ─────────────────────────────────────────
@@ -119,6 +138,8 @@ def gerar_alertas(
     movimentacao: str | None = None,
     edema: str | None = None,
     tsh: float | None = None,
+    semanas_desde_ultima: float | None = None,
+    ttgo_1h: float | None = None,
 ) -> list[Alerta]:
     alertas: list[Alerta] = []
 
@@ -127,11 +148,16 @@ def gerar_alertas(
         if pa_sistolica >= 160 or pa_diastolica >= 110:
             alertas.append(Alerta(
                 nivel="URGENTE",
-                mensagem=f"⚠️ CRISE HIPERTENSIVA: PA {pa_sistolica}/{pa_diastolica} mmHg",
-                conduta="Anti-hipertensivo EV imediato (Hidralazina 5mg EV ou Labetalol). Internar.",
+                mensagem=f"⚠️ HIPERTENSÃO GRAVE: PA {pa_sistolica}/{pa_diastolica} mmHg",
+                conduta="Confirmar a medida em 15 min. Anti-hipertensivo de ação rápida (ex.: hidralazina 5 mg EV). "
+                        "Avaliar sinais de gravidade e sulfato de magnésio. Internar.",
             ))
         elif pa_sistolica >= 140 or pa_diastolica >= 90:
-            msg = f"⚠️ HIPERTENSÃO GESTACIONAL/PE: PA {pa_sistolica}/{pa_diastolica} mmHg"
+            if ig.semanas < 20:
+                msg = (f"⚠️ HIPERTENSÃO antes de 20 semanas: PA {pa_sistolica}/{pa_diastolica} mmHg "
+                       "— considerar hipertensão arterial crônica")
+            else:
+                msg = f"⚠️ HIPERTENSÃO GESTACIONAL/PE: PA {pa_sistolica}/{pa_diastolica} mmHg"
             if proteinuria and proteinuria >= 300:
                 msg = f"⚠️ PRÉ-ECLÂMPSIA PROVÁVEL: PA {pa_sistolica}/{pa_diastolica} + proteinúria {proteinuria:.0f}mg/24h"
             alertas.append(Alerta(
@@ -143,11 +169,20 @@ def gerar_alertas(
     # ── GANHO DE PESO ───────────────────────
     if peso_atual and peso_anterior:
         ganho = peso_atual - peso_anterior
-        if ganho > 0.5:
+        # O ganho é avaliado por semana: sem o intervalo, assume o retorno usual de 4 semanas
+        semanas = semanas_desde_ultima if semanas_desde_ultima and semanas_desde_ultima > 0 else 4
+        por_semana = ganho / semanas
+        if por_semana > 1.0:
+            alertas.append(Alerta(
+                nivel="URGENTE" if pa_sistolica and pa_sistolica >= 140 else "ATENCAO",
+                mensagem=f"⚠️ Ganho de peso abrupto: +{ganho:.1f} kg em {semanas:g} semana(s) (~{por_semana:.1f} kg/semana)",
+                conduta="Pesquisar edema generalizado, PA e proteinúria (rastrear pré-eclâmpsia).",
+            ))
+        elif por_semana > 0.5:
             alertas.append(Alerta(
                 nivel="ATENCAO",
-                mensagem=f"⚠️ Ganho de peso rápido: +{ganho:.1f}kg desde última consulta",
-                conduta="Avaliar edema, proteinúria e PA. Orientar dieta.",
+                mensagem=f"⚠️ Ganho de peso acima do esperado: ~{por_semana:.1f} kg/semana",
+                conduta="Rever orientação nutricional conforme IMC pré-gestacional. Avaliar edema e PA.",
             ))
 
     # ── BCF ─────────────────────────────────
@@ -189,7 +224,14 @@ def gerar_alertas(
             ))
 
     # ── COLO UTERINO ────────────────────────
-    if colo_mm is not None and ig.semanas < 34:
+    if colo_mm is not None and 24 <= ig.semanas < 34 and colo_mm <= 25:
+        alertas.append(Alerta(
+            nivel="ATENCAO",
+            mensagem=f"⚠️ Colo curto após 24 semanas: {colo_mm}mm com {ig.descricao}",
+            conduta="Risco aumentado de parto prematuro: avaliar sinais de trabalho de parto, "
+                    "corticoide antenatal e encaminhamento conforme protocolo.",
+        ))
+    if colo_mm is not None and ig.semanas < 24:
         if colo_mm <= 15:
             alertas.append(Alerta(
                 nivel="URGENTE",
@@ -219,17 +261,36 @@ def gerar_alertas(
             ))
 
     # ── DMG ─────────────────────────────────
-    if glicemia_jejum and glicemia_jejum >= 92:
-        alertas.append(Alerta(
-            nivel="ATENCAO",
-            mensagem=f"⚠️ Glicemia de jejum alterada: {glicemia_jejum} mg/dL",
-            conduta="Solicitar TTGO 75g se ainda não realizado. Orientação nutricional.",
-        ))
-    if ttgo_2h and ttgo_2h >= 153:
+    # Critérios OPAS/MS/FEBRASGO/SBD (2016)
+    if glicemia_jejum is not None and glicemia_jejum >= 126:
         alertas.append(Alerta(
             nivel="URGENTE",
-            mensagem=f"⚠️ DMG CONFIRMADO: TTGO 2h = {ttgo_2h} mg/dL",
-            conduta="Encaminhar para endocrinologia. Dieta + automonitoramento glicêmico. Meta: jejum <95, 2h pós <120.",
+            mensagem=f"⚠️ DIABETES DIAGNOSTICADO NA GESTAÇÃO: glicemia de jejum {glicemia_jejum} mg/dL (≥126)",
+            conduta="Encaminhar para pré-natal de alto risco. Iniciar automonitoramento; avaliar insulinoterapia.",
+        ))
+    elif glicemia_jejum is not None and glicemia_jejum >= 92:
+        alertas.append(Alerta(
+            nivel="ATENCAO",
+            mensagem=f"⚠️ DIABETES GESTACIONAL: glicemia de jejum {glicemia_jejum} mg/dL (92–125)",
+            conduta="Diagnóstico de DMG (não precisa de TTGO). Dieta, atividade física e automonitoramento glicêmico. "
+                    "Metas: jejum <95, 1h pós <140, 2h pós <120 mg/dL.",
+        ))
+    if ttgo_2h is not None and ttgo_2h >= 200:
+        alertas.append(Alerta(
+            nivel="URGENTE",
+            mensagem=f"⚠️ DIABETES DIAGNOSTICADO NA GESTAÇÃO: TTGO 2h = {ttgo_2h} mg/dL (≥200)",
+            conduta="Encaminhar para pré-natal de alto risco. Automonitoramento; avaliar insulinoterapia.",
+        ))
+    elif (ttgo_2h is not None and ttgo_2h >= 153) or (ttgo_1h is not None and ttgo_1h >= 180):
+        valores = []
+        if ttgo_1h is not None and ttgo_1h >= 180:
+            valores.append(f"1h = {ttgo_1h}")
+        if ttgo_2h is not None and ttgo_2h >= 153:
+            valores.append(f"2h = {ttgo_2h}")
+        alertas.append(Alerta(
+            nivel="ATENCAO",
+            mensagem=f"⚠️ DIABETES GESTACIONAL pelo TTGO 75 g: {', '.join(valores)} mg/dL",
+            conduta="Dieta, atividade física e automonitoramento glicêmico. Metas: jejum <95, 1h pós <140, 2h pós <120 mg/dL.",
         ))
 
     # ── TSH ─────────────────────────────────
@@ -290,10 +351,10 @@ def diagnosticar_dmg(
     ttgo_2h: float | None = None,
 ) -> dict:
     """Critérios IADPSG/OMS 2013 adotados pelo MS Brasil."""
-    if glicemia_jejum is None:
+    if glicemia_jejum is None and ttgo_1h is None and ttgo_2h is None:
         return {"diagnostico": "Exame não realizado", "criterio": None}
 
-    if glicemia_jejum >= 126 or (ttgo_2h and ttgo_2h >= 200):
+    if (glicemia_jejum is not None and glicemia_jejum >= 126) or (ttgo_2h and ttgo_2h >= 200):
         return {
             "diagnostico": "DIABETES MELLITUS",
             "criterio": "Critério OMS: glicemia ≥126 em jejum ou ≥200 no TTGO 2h",
@@ -301,7 +362,7 @@ def diagnosticar_dmg(
         }
 
     criterios_dmg = []
-    if glicemia_jejum >= 92:
+    if glicemia_jejum is not None and glicemia_jejum >= 92:
         criterios_dmg.append(f"Jejum {glicemia_jejum} ≥ 92 mg/dL")
     if ttgo_1h and ttgo_1h >= 180:
         criterios_dmg.append(f"1h {ttgo_1h} ≥ 180 mg/dL")
