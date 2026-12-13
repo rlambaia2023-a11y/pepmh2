@@ -225,7 +225,7 @@ async def _finalizar(pool, s, fim: datetime):
             linhas = []
             for it in itens:
                 resp = (it["resposta"] or "").strip() or None
-                gab = it["gabarito"].strip().upper()
+                gab = (it["gabarito"] or "").strip().upper()
                 certo = resp == gab
                 tot[it["bloco"]][0] += 1
                 tot[it["bloco"]][1] += 1 if certo else 0
@@ -274,7 +274,7 @@ async def resultado(simulado_id: str, usuario=Depends(get_usuario_atual)):
     itens = []
     for r in rows:
         resp = (r["resposta"] or "").strip() or None
-        gab = r["gabarito"].strip().upper()
+        gab = (r["gabarito"] or "").strip().upper()
         par = por_area.setdefault(r["area_id"], [0, 0])
         par[0] += 1
         par[1] += 1 if resp == gab else 0
@@ -288,17 +288,27 @@ async def resultado(simulado_id: str, usuario=Depends(get_usuario_atual)):
     def _dur(a, b):
         return int((b - a).total_seconds() // 60) if a and b else None
 
+    areas = [{"area_id": a, "nome": AREAS_TEGO.get(a), "total": v[0], "acertos": v[1],
+              "taxa": round(v[1] * 100 / v[0], 1) if v[0] else None,
+              "grande_area": "Obstetrícia" if a in AREAS_OBST else "Ginecologia"}
+             for a, v in sorted(por_area.items())]
+    acertos = sum(1 for i in itens if i["correta"])
+    em_branco = sum(1 for i in itens if not i["resposta"])
+    # pontos fortes: ≥70% na área; a reforçar: abaixo dos 60% exigidos na prova
+    fortes = sorted((a for a in areas if a["taxa"] is not None and a["taxa"] >= 70), key=lambda a: -a["taxa"])
+    fracos = sorted((a for a in areas if a["taxa"] is not None and a["taxa"] < 60), key=lambda a: a["taxa"])
+
     return {
         "id": str(s["id"]), "concluido_em": s["concluido_em"].isoformat() if s["concluido_em"] else None,
-        "nota": float(s["nota_percentual"] or 0), "acertos": s["total_acertos"], "total": len(itens),
-        "respondidas": s["total_respondidas"],
+        "nota": float(s["nota_percentual"] or 0), "acertos": acertos, "total": len(itens),
+        "erros": len(itens) - acertos - em_branco, "em_branco": em_branco,
+        "respondidas": len(itens) - em_branco,
         "ginecologia": float(s["nota_ginecologia"] or 0), "obstetricia": float(s["nota_obstetricia"] or 0),
         "aprovado": bool(s["aprovado"]),
         "minutos_usados": {"ginecologia": _dur(s["bloco1_inicio"], s["bloco1_fim"]),
                            "obstetricia": _dur(s["bloco2_inicio"], s["bloco2_fim"])},
-        "por_area": [{"area_id": a, "nome": AREAS_TEGO.get(a), "total": v[0], "acertos": v[1],
-                      "taxa": round(v[1] * 100 / v[0], 1) if v[0] else None,
-                      "grande_area": "Obstetrícia" if a in AREAS_OBST else "Ginecologia"}
-                     for a, v in sorted(por_area.items())],
+        "por_area": areas,
+        "pontos_fortes": [{"nome": a["nome"], "taxa": a["taxa"], "acertos": a["acertos"], "total": a["total"]} for a in fortes],
+        "pontos_fracos": [{"nome": a["nome"], "taxa": a["taxa"], "acertos": a["acertos"], "total": a["total"]} for a in fracos],
         "itens": itens,
     }

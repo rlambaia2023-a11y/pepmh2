@@ -12,8 +12,10 @@ type Estado = {
   preparo: { etapa?: string; a_gerar?: number; geradas?: number; mensagem?: string };
   itens: Item[];
 };
+type PontoArea = { nome: string; taxa: number; acertos: number; total: number };
 type Resultado = {
   nota: number; acertos: number; total: number; respondidas: number; ginecologia: number; obstetricia: number;
+  erros?: number; em_branco?: number; pontos_fortes?: PontoArea[]; pontos_fracos?: PontoArea[];
   aprovado: boolean; minutos_usados: { ginecologia: number | null; obstetricia: number | null };
   por_area: { area_id: number; nome: string; total: number; acertos: number; taxa: number | null; grande_area: string }[];
   itens: { ordem: number; bloco: number; area: string; topico: string | null; enunciado: string; resposta: string | null;
@@ -46,6 +48,7 @@ function fmtRelogio(seg: number) {
 export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?: number } = {}) {
   const [est, setEst] = useState<Estado | null>(null);
   const [res, setRes] = useState<Resultado | null>(null);
+  const [erroRes, setErroRes] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [quantidade, setQuantidade] = useState<number>(quantidadeInicial ?? 120);
@@ -64,7 +67,15 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
     setEst(e);
     if (e?.agora) offset.current = new Date(e.agora).getTime() - Date.now();
     if (e?.status === "concluido") {
-      try { setRes(await tegoGet<Resultado>(`${BASE}/${e.id}/resultado`)); } catch { /* mostra depois */ }
+      setErroRes("");
+      // tenta até 3 vezes (a correção pode levar um instante); se não vier, avisa em vez de ficar parado
+      for (let t = 0; t < 3; t++) {
+        try { setRes(await tegoGet<Resultado>(`${BASE}/${e.id}/resultado`)); return; }
+        catch (err) {
+          if (t === 2) setErroRes(err instanceof Error ? err.message : "Não foi possível carregar o resultado.");
+          else await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
     }
   }, []);
 
@@ -256,6 +267,7 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
         {est.status === "intervalo" && (
           <p className="text-green-300 text-sm">
             ✅ Bloco de Ginecologia entregue ({b1?.respondidas ?? 0} de {b1?.total ?? est.por_bloco ?? 60} respondidas). Respire, beba água.
+            <br /><span className="text-slate-300">Ainda falta o bloco de Obstetrícia: o resultado, com acertos, erros e pontos fortes, aparece quando ele for entregue.</span>
           </p>
         )}
         <h2 className="font-semibold text-white text-lg">
@@ -380,8 +392,24 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
 
   // ── Resultado ────────────────────────────────────────────────────────────
   if (est.status === "concluido") {
-    if (!res) return <div className="text-slate-400 text-sm">Corrigindo…</div>;
+    if (!res) {
+      if (!erroRes) return <div className="text-slate-400 text-sm">Corrigindo…</div>;
+      return (
+        <div className={`${caixa} max-w-xl space-y-3`}>
+          <p className="text-red-200 text-sm">O simulado foi entregue, mas o resultado não carregou: {erroRes}</p>
+          <button onClick={() => recarregar(est.id)} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white`}>
+            Carregar resultado de novo
+          </button>
+        </div>
+      );
+    }
     const cor = (t: number | null) => t === null ? "text-slate-400" : t >= 60 ? "text-green-400" : "text-red-400";
+    // se o servidor ainda for o antigo, calcula aqui mesmo
+    const emBranco = res.em_branco ?? res.itens.filter((i) => !i.resposta).length;
+    const erros = res.erros ?? res.itens.filter((i) => i.resposta && !i.correta).length;
+    const comTaxa = res.por_area.filter((a) => a.taxa !== null) as (Resultado["por_area"][number] & { taxa: number })[];
+    const fortes = res.pontos_fortes ?? comTaxa.filter((a) => a.taxa >= 70).sort((a, b) => b.taxa - a.taxa);
+    const fracos = res.pontos_fracos ?? comTaxa.filter((a) => a.taxa < 60).sort((a, b) => a.taxa - b.taxa);
     const lista = res.itens.filter((i) =>
       filtroRevisao === "todas" ? true : filtroRevisao === "marcadas" ? i.marcada
         : filtroRevisao === "branco" ? !i.resposta : !i.correta);
@@ -395,12 +423,14 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
               {res.aprovado ? "Aprovado nos critérios da prova" : "Abaixo do mínimo da prova"}
             </span>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
               { l: "Nota geral", v: `${res.nota}%`, c: cor(res.nota) },
               { l: "Ginecologia", v: `${res.ginecologia}%`, c: cor(res.ginecologia) },
               { l: "Obstetrícia", v: `${res.obstetricia}%`, c: cor(res.obstetricia) },
-              { l: "Acertos", v: `${res.acertos}/${res.total}`, c: "text-blue-400" },
+              { l: "Acertos", v: `${res.acertos}/${res.total}`, c: "text-green-400" },
+              { l: "Erros", v: `${erros}`, c: erros ? "text-red-400" : "text-slate-300" },
+              { l: "Em branco", v: `${emBranco}`, c: emBranco ? "text-amber-300" : "text-slate-300" },
             ].map((k) => (
               <div key={k.l} className="bg-slate-900/50 rounded-lg p-3 text-center">
                 <div className={`text-2xl font-bold ${k.c}`}>{k.v}</div>
@@ -410,8 +440,28 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
           </div>
           <p className="text-slate-400 text-xs">
             Respondidas: {res.respondidas} de {res.total}. Tempo usado: Ginecologia {res.minutos_usados.ginecologia ?? "—"} min ·
-            Obstetrícia {res.minutos_usados.obstetricia ?? "—"} min. Critério: mínimo de 60% em cada área.
+            Obstetrícia {res.minutos_usados.obstetricia ?? "—"} min. Critério: mínimo de 60% em cada área. Questão em branco conta como erro na prova.
           </p>
+          <div className="grid md:grid-cols-2 gap-3">
+            <div className="bg-green-900/20 border border-green-800 rounded-lg p-3">
+              <h4 className="text-green-400 font-semibold text-sm mb-2">✅ Pontos fortes (70% ou mais)</h4>
+              {fortes.length === 0
+                ? <p className="text-slate-400 text-xs">Nenhuma área chegou a 70% desta vez.</p>
+                : <ul className="space-y-1">{fortes.map((a) => (
+                    <li key={a.nome} className="text-sm text-slate-200 flex justify-between gap-2">
+                      <span>{a.nome}</span><span className="text-green-400 font-semibold">{a.taxa}% <span className="text-slate-500 font-normal">({a.acertos}/{a.total})</span></span>
+                    </li>))}</ul>}
+            </div>
+            <div className="bg-red-900/20 border border-red-800 rounded-lg p-3">
+              <h4 className="text-red-400 font-semibold text-sm mb-2">📌 Precisa reforçar (abaixo de 60%)</h4>
+              {fracos.length === 0
+                ? <p className="text-slate-400 text-xs">Todas as áreas ficaram em 60% ou mais.</p>
+                : <ul className="space-y-1">{fracos.map((a) => (
+                    <li key={a.nome} className="text-sm text-slate-200 flex justify-between gap-2">
+                      <span>{a.nome}</span><span className="text-red-400 font-semibold">{a.taxa}% <span className="text-slate-500 font-normal">({a.acertos}/{a.total})</span></span>
+                    </li>))}</ul>}
+            </div>
+          </div>
           <div className="space-y-2">
             {res.por_area.map((a) => (
               <div key={a.area_id} className="flex items-center gap-3 text-sm">
