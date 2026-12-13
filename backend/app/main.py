@@ -86,9 +86,16 @@ async def lifespan(app: FastAPI):
     tarefa_backup.cancel()
 
 
+# Documentação automática da API (/docs, /redoc, /openapi.json) só fica aberta com DOCS_PUBLICAS=1:
+# em produção ela mostrava a lista completa de rotas para qualquer pessoa.
+_docs = os.getenv("DOCS_PUBLICAS", "") == "1"
+
 app = FastAPI(
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
     title="MENTORIA_TEGO API",
-    description="Backend especializado GO · MENTORIA TEGO com Gemini 2.0 Flash",
+    description="Backend da MENTORIA TEGO",
     version="2.0.0",
     lifespan=lifespan,
 )
