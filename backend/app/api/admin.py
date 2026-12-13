@@ -259,6 +259,72 @@ async def desativar_usuario(user_id: UUID, admin=Depends(require_admin)):
     return {"mensagem": "Usuário desativado"}
 
 
+# ── Histórico e simulados de qualquer usuário (só master) ────────────────────
+
+async def _usuario_ou_404(pool, user_id: UUID):
+    row = await pool.fetchrow("SELECT id, nome, email, role FROM usuarios WHERE id = $1", user_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    return row
+
+
+@router.get("/usuarios/{user_id}/historico")
+async def historico_do_usuario(user_id: UUID, admin=Depends(require_admin)):
+    """Resumo do histórico de estudo e todos os simulados (qualquer status) do usuário."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    u = await _usuario_ou_404(pool, user_id)
+    tot = await pool.fetchrow(
+        """SELECT (SELECT COUNT(*) FROM tego_respostas_v2 WHERE usuario_id = $1) AS questoes,
+                  (SELECT COUNT(*) FROM tego_respostas_v2 WHERE usuario_id = $1 AND correta) AS acertos,
+                  (SELECT COUNT(*) FROM tego_simulados_v2 WHERE usuario_id = $1) AS simulados,
+                  (SELECT COUNT(*) FROM atividades_usuario WHERE usuario_id = $1 AND tipo <> 'sala_entrada') AS atividades""",
+        user_id)
+    sims = await pool.fetch(
+        """SELECT id, modo, status, total_questoes, total_acertos, nota_percentual, nota_ginecologia,
+                  nota_obstetricia, aprovado, created_at, concluido_em
+           FROM tego_simulados_v2 WHERE usuario_id = $1 ORDER BY created_at DESC LIMIT 200""", user_id)
+    return {
+        "usuario": {"id": str(u["id"]), "nome": u["nome"], "email": u["email"], "role": u["role"]},
+        "totais": dict(tot),
+        "simulados": [{
+            "id": str(r["id"]), "modo": r["modo"], "status": r["status"], "total_questoes": r["total_questoes"],
+            "total_acertos": r["total_acertos"],
+            "nota": float(r["nota_percentual"]) if r["nota_percentual"] is not None else None,
+            "ginecologia": float(r["nota_ginecologia"]) if r["nota_ginecologia"] is not None else None,
+            "obstetricia": float(r["nota_obstetricia"]) if r["nota_obstetricia"] is not None else None,
+            "aprovado": r["aprovado"],
+            "data": (r["concluido_em"] or r["created_at"]).isoformat(),
+        } for r in sims],
+    }
+
+
+@router.delete("/usuarios/{user_id}/historico")
+async def apagar_historico(user_id: UUID, admin=Depends(require_admin)):
+    """Zera o histórico de estudo: questões respondidas, simulados e linha do tempo.
+    Mantém a conta, turmas, flashcards, cronograma, aulas, anotações de mentoria e presenças em sala."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    await _usuario_ou_404(pool, user_id)
+    from app.services.simulado import cancelar_preparo
+    for r in await pool.fetch("SELECT id FROM tego_simulados_v2 WHERE usuario_id = $1 AND status = 'preparando'", user_id):
+        cancelar_preparo(str(r["id"]))
+    async with pool.acquire() as con:
+        async with con.transaction():
+            resp = await con.execute("DELETE FROM tego_respostas_v2 WHERE usuario_id = $1", user_id)
+            sims = await con.execute("DELETE FROM tego_simulados_v2 WHERE usuario_id = $1", user_id)
+            ativ = await con.execute(
+                "DELETE FROM atividades_usuario WHERE usuario_id = $1 AND tipo <> 'sala_entrada'", user_id)
+            await con.execute(
+                """UPDATE banco_aluno SET tego_sessoes = 0, tego_acertos = 0, tego_total = 0, updated_at = NOW()
+                   WHERE usuario_id = $1""", user_id)
+    n = lambda tag: int(tag.split()[-1])
+    logger.info("Histórico do usuário %s apagado pelo admin %s", user_id, admin["id"])
+    return {"ok": True, "questoes": n(resp), "simulados": n(sims), "atividades": n(ativ)}
+
+
 # ── Banco do aluno (auto) ────────────────────────────────────────────────────
 
 @router.get("/meu-banco")

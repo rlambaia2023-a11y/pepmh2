@@ -14,6 +14,20 @@ interface Usuario {
   email_confirmado?: boolean;
 }
 
+interface SimuladoAdm {
+  id: string; modo: string; status: string; total_questoes: number | null; total_acertos: number | null;
+  nota: number | null; ginecologia: number | null; obstetricia: number | null; aprovado: boolean | null; data: string;
+}
+interface HistoricoAdm {
+  usuario: { id: string; nome: string; email: string; role: string };
+  totais: { questoes: number; acertos: number; simulados: number; atividades: number };
+  simulados: SimuladoAdm[];
+}
+const STATUS_SIM: Record<string, string> = {
+  concluido: 'Concluído', cancelado: 'Cancelado', erro: 'Erro', preparando: 'Preparando', pronto: 'Pronto',
+  bloco1: 'Em andamento', intervalo: 'Intervalo', bloco2: 'Em andamento',
+};
+
 const ROLE_LABEL: Record<string, string> = {
   admin: '👑 Admin', professor: '🎓 Professor', mentor: '🏅 Mentor', aluno: '📚 Aluno',
 };
@@ -33,6 +47,9 @@ export default function AdminPage() {
   const [senhaModal, setSenhaModal] = useState<{ id: string; nome: string } | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
   const [testandoEmail, setTestandoEmail] = useState(false);
+  const [histModal, setHistModal] = useState<HistoricoAdm | null>(null);
+  const [histCarregando, setHistCarregando] = useState(false);
+  const [histMsg, setHistMsg] = useState('');
 
   const token = typeof window !== 'undefined' ? localStorage.getItem('mt_token') : null;
   const userRaw = typeof window !== 'undefined' ? localStorage.getItem('mt_user') : null;
@@ -113,6 +130,45 @@ export default function AdminPage() {
     const data = await res.json().catch(() => ({}));
     setMsg(res.ok ? `✅ ${data.message || 'Feito.'} ${acao === 'aprovar' ? 'Enviamos um e-mail avisando.' : ''}` : `❌ ${data.detail || 'Erro'}`);
     await carregar();
+  }
+
+  async function abrirHistorico(id: string) {
+    setHistCarregando(true); setHistMsg('');
+    try {
+      const res = await fetch(`/api/admin/usuarios/${id}/historico`, { headers: h(), cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setHistModal(data);
+      else setMsg(`❌ ${data.detail || 'Não foi possível abrir o histórico.'}`);
+    } catch { setMsg('❌ Erro de conexão'); }
+    finally { setHistCarregando(false); }
+  }
+
+  async function apagarSimulado(s: SimuladoAdm) {
+    if (!histModal) return;
+    if (!confirm(`Apagar este simulado (${s.total_questoes ?? '?'} questões, ${new Date(s.data).toLocaleDateString('pt-BR')})? Não dá para desfazer.`)) return;
+    setHistMsg('');
+    try {
+      const res = await fetch(`/api/historico/simulados/${s.id}`, { method: 'DELETE', headers: h() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setHistMsg(`❌ ${data.detail || 'Não foi possível apagar.'}`); return; }
+      await abrirHistorico(histModal.usuario.id);
+      setHistMsg('✅ Simulado apagado.');
+    } catch { setHistMsg('❌ Erro de conexão'); }
+  }
+
+  async function apagarHistorico() {
+    if (!histModal) return;
+    const u = histModal.usuario;
+    if (!confirm(`Apagar TODO o histórico de estudo de ${u.nome}?\n\nSaem: questões respondidas, simulados e a linha do tempo. A conta, turmas, flashcards, cronograma e aulas continuam.\n\nNão dá para desfazer.`)) return;
+    if (!confirm(`Confirma mesmo? O histórico de ${u.nome} será zerado agora.`)) return;
+    setHistMsg('');
+    try {
+      const res = await fetch(`/api/admin/usuarios/${u.id}/historico`, { method: 'DELETE', headers: h() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setHistMsg(`❌ ${data.detail || 'Não foi possível apagar.'}`); return; }
+      await abrirHistorico(u.id);
+      setHistMsg(`✅ Histórico zerado: ${data.questoes} respostas, ${data.simulados} simulados e ${data.atividades} registros da linha do tempo apagados.`);
+    } catch { setHistMsg('❌ Erro de conexão'); }
   }
 
   async function testarEmail() {
@@ -304,7 +360,13 @@ export default function AdminPage() {
                   }}>
                     {ROLE_LABEL[u.role]}
                   </span>
-                  <div style={{ display: 'flex', gap: '.5rem' }}>
+                  <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => abrirHistorico(u.id)} disabled={histCarregando}
+                      style={{ background: '#faf5ff', border: '1px solid #e9d5ff', color: '#7c3aed', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      📊 Histórico
+                    </button>
                     <button
                       onClick={() => { setSenhaModal({ id: u.id, nome: u.nome }); setNovaSenha(''); }}
                       style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
@@ -328,6 +390,80 @@ export default function AdminPage() {
             </>
           )}
         </>
+      )}
+
+      {/* Modal histórico e simulados */}
+      {histModal && (
+        <div role="dialog" aria-modal="true" style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999, padding: '1rem',
+        }}>
+          <div style={{ background: '#fff', borderRadius: '1rem', padding: '1.5rem', width: '100%', maxWidth: '640px', maxHeight: '88vh', overflowY: 'auto', position: 'relative' }}>
+            <button onClick={() => setHistModal(null)} aria-label="Fechar"
+              style={{ position: 'absolute', top: '.75rem', right: '.75rem', background: '#f3f4f6', border: 'none', borderRadius: '999px', width: 32, height: 32, cursor: 'pointer', fontSize: '1rem' }}>
+              ✕
+            </button>
+            <h3 style={{ margin: '0 0 .2rem', fontSize: '1rem', paddingRight: '2.5rem' }}>📊 Histórico de {histModal.usuario.nome}</h3>
+            <p style={{ fontSize: '.78rem', color: '#888', margin: '0 0 1rem' }}>{histModal.usuario.email} · {ROLE_LABEL[histModal.usuario.role] ?? histModal.usuario.role}</p>
+
+            {histMsg && (
+              <div style={{ padding: '.5rem .8rem', borderRadius: '.5rem', marginBottom: '.8rem', fontSize: '.8rem',
+                background: histMsg.startsWith('✅') ? '#f0fdf4' : '#fff0f3', color: histMsg.startsWith('✅') ? '#16a34a' : '#c0392b' }}>
+                {histMsg}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '.5rem', marginBottom: '1rem' }}>
+              {[
+                { l: 'Questões respondidas', v: histModal.totais.questoes },
+                { l: 'Acertos', v: histModal.totais.acertos },
+                { l: 'Simulados', v: histModal.totais.simulados },
+                { l: 'Registros na linha do tempo', v: histModal.totais.atividades },
+              ].map(k => (
+                <div key={k.l} style={{ background: '#f9fafb', borderRadius: '.6rem', padding: '.6rem', textAlign: 'center' }}>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#1a1a2e' }}>{k.v}</div>
+                  <div style={{ fontSize: '.68rem', color: '#888' }}>{k.l}</div>
+                </div>
+              ))}
+            </div>
+
+            <h4 style={{ margin: '0 0 .5rem', fontSize: '.88rem' }}>Simulados</h4>
+            {histModal.simulados.length === 0 ? (
+              <p style={{ fontSize: '.8rem', color: '#888', margin: '0 0 1rem' }}>Nenhum simulado.</p>
+            ) : (
+              <div style={{ marginBottom: '1rem' }}>
+                {histModal.simulados.map(s => (
+                  <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', borderTop: '1px solid #f3f4f6', padding: '.5rem 0', fontSize: '.8rem', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <strong>{new Date(s.data).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</strong>
+                      {' · '}{s.total_questoes ?? '?'} questões{s.modo === 'tego_completo' ? '' : ' (avulso)'}
+                      {' · '}<span style={{ color: '#888' }}>{STATUS_SIM[s.status] ?? s.status}</span>
+                      {s.nota !== null && s.status === 'concluido' && (
+                        <span style={{ color: s.nota >= 60 ? '#16a34a' : '#c0392b', fontWeight: 700 }}> · {s.nota}%</span>
+                      )}
+                    </div>
+                    <button onClick={() => apagarSimulado(s)} aria-label="Apagar simulado"
+                      style={{ background: '#fff0f3', color: '#c0392b', border: '1px solid #fca5a5', borderRadius: '.4rem', padding: '.25rem .6rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 700 }}>
+                      🗑️ Apagar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ borderTop: '1px solid #fde2e2', paddingTop: '1rem', display: 'flex', gap: '.5rem', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '.72rem', color: '#888', flex: 1, minWidth: 200 }}>
+                Zerar apaga questões, simulados e linha do tempo. Conta, turmas, flashcards, cronograma e aulas continuam.
+              </span>
+              <button onClick={apagarHistorico}
+                disabled={!histModal.totais.questoes && !histModal.totais.simulados && !histModal.totais.atividades}
+                style={{ background: '#c0392b', color: '#fff', border: 'none', borderRadius: '.5rem', padding: '.55rem 1rem', fontSize: '.8rem', cursor: 'pointer', fontWeight: 700,
+                         opacity: (!histModal.totais.questoes && !histModal.totais.simulados && !histModal.totais.atividades) ? .5 : 1 }}>
+                🗑️ Zerar todo o histórico
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal senha */}

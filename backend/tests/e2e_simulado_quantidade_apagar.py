@@ -84,4 +84,22 @@ check("professora não apaga de aluno fora da turma", c.delete(f"/api/historico/
 check("master apaga o de qualquer aluno", c.delete(f"/api/historico/simulados/{sb['id']}", headers=adm).status_code == 200)
 check("depois de apagado, aluno começa outro normalmente", preparar(beto, {"quantidade": 30})["status"] == "pronto")
 
+print("C) Painel do master: histórico e simulados de qualquer usuário")
+beto_id = sql("select id from usuarios where email='beto@q.com'")
+check("aluno não abre o histórico pelo painel", c.get(f"/api/admin/usuarios/{beto_id}/historico", headers=ana).status_code == 403)
+check("professora não zera histórico (só master)", c.delete(f"/api/admin/usuarios/{beto_id}/historico", headers=mila).status_code == 403)
+hb = c.get(f"/api/admin/usuarios/{beto_id}/historico", headers=adm).json()
+check("master vê todos os simulados do aluno (qualquer status)", len(hb["simulados"]) >= 7 and hb["totais"]["simulados"] == len(hb["simulados"]), hb.get("totais"))
+c.post("/api/tego/simulado/resultado", headers=beto, json={"respostas": [{"area_id": 1, "correta": True}, {"area_id": 2, "correta": False}]})
+sql(f"insert into atividades_usuario (usuario_id,tipo,titulo) values ('{beto_id}','sala_entrada','sala x')")
+um = hb["simulados"][0]["id"]
+check("master apaga um simulado pelo painel", c.delete(f"/api/historico/simulados/{um}", headers=adm).status_code == 200)
+z = c.delete(f"/api/admin/usuarios/{beto_id}/historico", headers=adm)
+check("master zera o histórico", z.status_code == 200 and z.json()["simulados"] >= 1, z.text)
+hb2 = c.get(f"/api/admin/usuarios/{beto_id}/historico", headers=adm).json()
+check("depois de zerar: sem simulados, questões nem linha do tempo", hb2["totais"] == {"questoes": 0, "acertos": 0, "simulados": 0, "atividades": 0}, hb2["totais"])
+check("presença em sala de mentoria preservada", sql(f"select count(*) from atividades_usuario where usuario_id='{beto_id}' and tipo='sala_entrada'") == "1")
+check("conta e turma continuam", c.get("/api/historico/me", headers=beto).status_code == 200)
+check("usuário inexistente = 404", c.get("/api/admin/usuarios/00000000-0000-0000-0000-000000000000/historico", headers=adm).status_code == 404)
+
 print(f"\n{ok} ok, {fail} falhas"); sys.exit(1 if fail else 0)
