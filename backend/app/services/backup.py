@@ -97,7 +97,8 @@ def _enviar_com_anexo(para: str, arquivo: bytes, nome: str, cab: dict) -> tuple[
                              **({"attachment": anexos} if anexos else {})},
                        timeout=httpx.Timeout(60.0, connect=10.0))
         if r.status_code in (200, 201, 202):
-            return True, "enviado com anexo" if anexos else "enviado sem anexo (arquivo grande)"
+            mid = (r.json() or {}).get("messageId", "") if r.text else ""
+            return True, ("enviado com anexo" if anexos else "enviado sem anexo (arquivo grande)") + (f" · id {mid}" if mid else "")
         return False, f"Brevo {r.status_code}: {r.text[:200]}"
     except Exception as exc:
         return False, f"falha no envio: {exc}"
@@ -212,3 +213,31 @@ async def gerar_backup_completo(pool) -> tuple[bytes, str, dict]:
                                                  tabelas=len(cab["linhas"]), registros=sistema["total_registros"]))
     nome = f"backup-completo-mentoria-tego-{quando:%Y-%m-%d-%H%M}.zip"
     return buf.getvalue(), nome, sistema
+
+
+# ── Diagnóstico: o que a Brevo fez com os e-mails enviados ──────────────────
+EVENTO_PT = {
+    "requests": "Aceito pela Brevo", "delivered": "Entregue no servidor do Gmail", "opened": "Aberto",
+    "clicks": "Link clicado", "deferred": "Atrasado (vai tentar de novo)", "softBounces": "Devolvido (temporário)",
+    "hardBounces": "Devolvido (endereço recusou)", "blocked": "BLOQUEADO pela Brevo", "spam": "Marcado como spam",
+    "invalid": "Endereço inválido", "error": "Erro na Brevo", "unsubscribed": "Descadastrado", "loadedByProxy": "Aberto (proxy)",
+}
+
+
+def eventos_email(dias: int = 3) -> dict:
+    chave = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
+    if not chave:
+        return {"ok": False, "detalhe": "BREVO_API_KEY não configurado"}
+    try:
+        r = httpx.get("https://api.brevo.com/v3/smtp/statistics/events",
+                      headers={"api-key": chave, "accept": "application/json"}, timeout=20,
+                      params={"email": destino_email(), "days": dias, "limit": 60, "sort": "desc"})
+    except Exception as exc:
+        return {"ok": False, "detalhe": f"Brevo fora do ar: {exc}"}
+    if r.status_code != 200:
+        return {"ok": False, "detalhe": f"Brevo respondeu {r.status_code}: {r.text[:200]}"}
+    evs = (r.json() or {}).get("events", []) or []
+    return {"ok": True, "para": destino_email(), "remetente": os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com")),
+            "eventos": [{"data": e.get("date"), "assunto": e.get("subject"), "evento": e.get("event"),
+                         "situacao": EVENTO_PT.get(e.get("event", ""), e.get("event")), "motivo": e.get("reason"),
+                         "de": e.get("from"), "message_id": e.get("messageId")} for e in evs]}

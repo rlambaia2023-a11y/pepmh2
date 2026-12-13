@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 
 type Registro = { origem: string; tamanho_bytes: number | null; total_linhas: number | null; ok: boolean; detalhe: string | null; criado_em: string };
 type Status = { automatico: boolean; hora: number; email_destino: string; ultimos: Registro[] };
+type Evento = { data: string; assunto: string; evento: string; situacao: string; motivo: string | null };
+type Diag = { ok: boolean; detalhe?: string; para?: string; remetente?: string; eventos?: Evento[] };
 type Drive = { configurado: boolean; conectado: boolean; conta: string | null; pasta_link: string | null };
 
 const ORIGEM: Record<string, string> = {
@@ -19,6 +21,8 @@ export default function BackupPainel() {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [ocupado, setOcupado] = useState<'' | 'gerar' | 'email' | 'drive'>('');
   const [drive, setDrive] = useState<Drive | null>(null);
+  const [diag, setDiag] = useState<Diag | null>(null);
+  const [verificando, setVerificando] = useState(false);
   const [msg, setMsg] = useState('');
   const token = typeof window !== 'undefined' ? localStorage.getItem('mt_token') : null;
   const h = { Authorization: `Bearer ${token}` };
@@ -61,6 +65,16 @@ export default function BackupPainel() {
       carregarStatus();
     } catch { setMsg('❌ Erro de conexão.'); }
     finally { setOcupado(''); }
+  }
+
+  async function verificarEntrega() {
+    setVerificando(true); setDiag(null);
+    try {
+      const r = await fetch('/api/admin/backup/email-diagnostico', { headers: h, cache: 'no-store' });
+      const d = await r.json().catch(() => ({ ok: false, detail: 'Resposta inválida' }));
+      setDiag(r.ok ? d : { ok: false, detalhe: d.detail || `Erro ${r.status}` });
+    } catch { setDiag({ ok: false, detalhe: 'Erro de conexão.' }); }
+    finally { setVerificando(false); }
   }
 
   async function desconectarDrive() {
@@ -152,7 +166,36 @@ export default function BackupPainel() {
         <button onClick={enviarEmail} disabled={!!ocupado} style={btn('#c73b82', !ocupado)}>
           {ocupado === 'email' ? '⏳ Enviando…' : '✉️ Enviar por e-mail agora'}
         </button>
+        <button onClick={verificarEntrega} disabled={verificando}
+          style={{ ...btn('#fff', !verificando), color: '#c73b82', border: '1px solid #c73b82', background: '#fff' }}>
+          {verificando ? '⏳ Consultando a Brevo…' : '🔎 O e-mail chegou?'}
+        </button>
       </div>
+
+      {diag && (
+        <div style={{ marginTop: '.75rem', padding: '.75rem', borderRadius: '.6rem', background: '#fafafa', border: '1px solid #eee', fontSize: '.8rem', color: '#333' }}>
+          {!diag.ok ? <p style={{ margin: 0, color: '#c0392b' }}>❌ {diag.detalhe}</p> : (
+            <>
+              <p style={{ margin: '0 0 .4rem' }}>E-mails para <b>{diag.para}</b> nos últimos 3 dias (remetente {diag.remetente}), segundo a Brevo:</p>
+              {(diag.eventos || []).length === 0 ? <p style={{ margin: 0 }}>Nenhum registro na Brevo para esse endereço.</p> : (
+                <ul style={{ margin: 0, paddingLeft: '1rem' }}>
+                  {(diag.eventos || []).map((e, i) => {
+                    const ruim = ['blocked', 'hardBounces', 'softBounces', 'spam', 'invalid', 'error'].includes(e.evento);
+                    return (
+                      <li key={i} style={{ color: ruim ? '#c0392b' : e.evento === 'delivered' ? '#16a34a' : '#444' }}>
+                        {new Date(e.data).toLocaleString('pt-BR')} · {e.assunto} · <b>{e.situacao}</b>{e.motivo ? ` — ${e.motivo}` : ''}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p style={{ margin: '.5rem 0 0', color: '#666' }}>
+                Se aparece <b>Entregue</b> e mesmo assim não está na caixa de entrada, procure no Gmail em <b>Spam</b> e em <b>Todos os e-mails</b> pela palavra &quot;Backup MENTORIA&quot;.
+              </p>
+            </>
+          )}
+        </div>
+      )}
 
       {drive?.configurado && (
         <div style={{ marginTop: '.9rem', padding: '.75rem', borderRadius: '.6rem', background: '#f5f9ff', border: '1px solid #d6e4fb' }}>

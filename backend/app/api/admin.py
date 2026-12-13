@@ -457,3 +457,11 @@ async def backup_completo(admin=Depends(require_admin)):
     return Response(arquivo, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store",
                              "X-Backup-Nome": nome, "Access-Control-Expose-Headers": "X-Backup-Nome"})
+
+
+
+@router.get("/backup/email-diagnostico")
+async def backup_email_diagnostico(admin=Depends(require_admin)):
+    """Mostra, direto da Brevo, o que aconteceu com os e-mails mandados para o endereço dos backups."""
+    import asyncio as _aio
+    return await _aio.to_thread(bkp.eventos_email, 3)
