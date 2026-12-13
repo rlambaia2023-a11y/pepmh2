@@ -164,3 +164,51 @@ async def rotina_diaria(get_pool) -> None:
         except Exception as exc:
             logger.error("Rotina de backup falhou: %s", exc)
         await asyncio.sleep(600)
+
+
+# ── Backup completo para guardar no computador (.zip) ───────────────────────
+LEIA_ME = """BACKUP COMPLETO — MENTORIA TEGO
+Gerado em: {quando}
+
+O que tem aqui
+  banco-de-dados.json.gz   todas as tabelas do sistema ({tabelas} tabelas, {registros} registros):
+                           usuários, simulados, respostas, históricos, turmas, cronogramas,
+                           flashcards, agenda, prontuários, configurações e o resto.
+  sistema.json             versão do sistema, contagem por tabela e os NOMES das configurações
+                           do servidor (os valores secretos não vão no arquivo, por segurança).
+  LEIA-ME.txt              este texto.
+
+O sistema não guarda arquivos fora do banco: este .zip é tudo de que se precisa
+para recolocar os dados no ar.
+
+Como restaurar (pede ajuda técnica)
+  1. Ter o backend rodando apontado para o banco (as tabelas são criadas sozinhas na 1ª subida).
+  2. No computador com o código (repositório pepmh2), na pasta backend:
+       DATABASE_URL=postgresql://... python tools/restaurar_backup.py CAMINHO/DESTE/ARQUIVO.zip
+  3. Digitar RESTAURAR para confirmar. Tudo roda numa transação: se der erro, nada muda.
+
+Cuidado: este arquivo tem dados pessoais de todos os usuários. Guarde em local seu,
+com senha no computador, e não compartilhe.
+"""
+
+
+async def gerar_backup_completo(pool) -> tuple[bytes, str, dict]:
+    arquivo, cab = await gerar_backup(pool)
+    quando = datetime.now(FUSO)
+    nomes_config = sorted(k for k in os.environ
+                          if k.isupper() and not k.startswith(("RAILWAY_", "PYTHON", "PATH", "HOME", "HOSTNAME", "LANG", "GPG_", "PORT")))
+    sistema = {
+        "sistema": "MENTORIA_TEGO", "gerado_em": quando.isoformat(),
+        "versao_codigo": os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:7] or os.getenv("BUILD_VERSION", ""),
+        "linhas_por_tabela": cab["linhas"], "total_registros": sum(cab["linhas"].values()),
+        "configuracoes_do_servidor": nomes_config,
+        "observacao": "Valores das configurações não são incluídos. Copie-os do Railway (serviço backend → Variables) se precisar recriar o servidor.",
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("banco-de-dados.json.gz", arquivo, compress_type=zipfile.ZIP_STORED)   # já vem comprimido
+        z.writestr("sistema.json", json.dumps(sistema, ensure_ascii=False, indent=2))
+        z.writestr("LEIA-ME.txt", LEIA_ME.format(quando=quando.strftime("%d/%m/%Y %H:%M"),
+                                                 tabelas=len(cab["linhas"]), registros=sistema["total_registros"]))
+    nome = f"backup-completo-mentoria-tego-{quando:%Y-%m-%d-%H%M}.zip"
+    return buf.getvalue(), nome, sistema

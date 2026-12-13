@@ -9,8 +9,9 @@ type Drive = { configurado: boolean; conectado: boolean; conta: string | null; p
 const ORIGEM: Record<string, string> = {
   automatico: 'Automático (e-mail)', download: 'Baixado no painel', email_manual: 'E-mail enviado agora',
   drive_automatico: 'Automático (Google Drive)', drive_manual: 'Enviado ao Drive agora',
+  completo_computador: 'Backup completo no computador',
 };
-const mb = (b: number | null) => (b ? `${(b / 1024 / 1024).toFixed(1)} MB` : '—');
+const mb = (b: number | null) => (!b ? '—' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 const DRIVE = 'https://drive.google.com/drive/my-drive';
 
 export default function BackupPainel() {

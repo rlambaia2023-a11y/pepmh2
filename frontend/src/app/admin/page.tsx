@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import BackupPainel from '@/components/BackupPainel';
+import BotaoBackupCompleto from '@/components/BotaoBackupCompleto';
 
 interface Usuario {
   id: string;
@@ -198,7 +199,8 @@ export default function AdminPage() {
             Gestão de alunos, professores e mentores
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '.5rem' }}>
+        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+          <BotaoBackupCompleto onMsg={setMsg} />
           <button
             onClick={() => { setTab('lista'); setMsg(''); }}
             style={{

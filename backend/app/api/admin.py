@@ -444,3 +444,16 @@ async def gdrive_enviar(admin=Depends(require_admin)):
     if not r["ok"]:
         raise HTTPException(502, f"O backup foi gerado, mas o Drive não aceitou: {r['detalhe']}")
     return r
+
+
+@router.get("/backup/completo")
+async def backup_completo(admin=Depends(require_admin)):
+    """Tudo do sistema num .zip para guardar no computador do administrador."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    arquivo, nome, info = await bkp.gerar_backup_completo(pool)
+    await bkp.registrar(pool, "completo_computador", len(arquivo), info["total_registros"], True, admin["email"])
+    return Response(arquivo, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store",
+                             "X-Backup-Nome": nome, "Access-Control-Expose-Headers": "X-Backup-Nome"})
