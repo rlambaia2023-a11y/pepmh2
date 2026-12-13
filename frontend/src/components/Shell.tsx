@@ -190,6 +190,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>
               mh.cuidarsaude@gmail.com
             </a>
+            <br />versão {process.env.NEXT_PUBLIC_VERSAO}
           </footer>
         </main>
       </div>
