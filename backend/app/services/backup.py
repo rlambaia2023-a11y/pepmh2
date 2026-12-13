@@ -12,9 +12,11 @@ Backup do banco da MENTORIA TEGO, sem depender do plano pago do Railway.
 import asyncio
 import base64
 import gzip
+import io
 import json
 import logging
 import os
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -77,7 +79,11 @@ def _enviar_com_anexo(para: str, arquivo: bytes, nome: str, cab: dict) -> tuple[
                  f"<p>{len(cab['linhas'])} tabelas, {total} registros, {mb:.1f} MB.</p>"
                  "<p>Guarde este arquivo no Google Drive (abra o anexo e escolha <b>Salvar no Drive</b>). "
                  "Ele contém dados pessoais dos usuários: não encaminhe para outras pessoas.</p>")
-        anexos = [{"name": nome, "content": base64.b64encode(arquivo).decode()}]
+        # a Brevo não aceita .gz como anexo: vai dentro de um .zip (o restaurar_backup.py aceita os dois)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            z.writestr(nome, arquivo)
+        anexos = [{"name": nome.replace(".json.gz", ".zip"), "content": base64.b64encode(buf.getvalue()).decode()}]
     else:
         texto = (f"<p>O backup de hoje ficou com {mb:.1f} MB, grande demais para ir anexado.</p>"
                  "<p>Baixe pelo painel do administrador, botão <b>Baixar backup</b>.</p>")

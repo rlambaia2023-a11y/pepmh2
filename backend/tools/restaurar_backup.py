@@ -1,5 +1,5 @@
 """
-Restaura um backup da MENTORIA TEGO (.json.gz baixado do painel ou recebido por e-mail).
+Restaura um backup da MENTORIA TEGO (.json.gz baixado do painel, ou o .zip recebido por e-mail).
 
 Uso:
     DATABASE_URL=postgresql://... python tools/restaurar_backup.py backup-mentoria-tego-AAAA-MM-DD-HHMM.json.gz
@@ -14,13 +14,18 @@ import gzip
 import json
 import os
 import sys
+import zipfile
 
 import asyncpg
 
 
 async def main(caminho: str, confirmar: bool) -> None:
-    with gzip.open(caminho, "rt", encoding="utf-8") as f:
-        dados = json.load(f)
+    if caminho.endswith(".zip"):                       # cópia recebida por e-mail: o .json.gz vem dentro do zip
+        with zipfile.ZipFile(caminho) as z:
+            dados = json.loads(gzip.decompress(z.read(z.namelist()[0])))
+    else:
+        with gzip.open(caminho, "rt", encoding="utf-8") as f:
+            dados = json.load(f)
     cab, tabelas = dados["cabecalho"], dados["tabelas"]
     print(f"Backup de {cab['gerado_em']} — {len(tabelas)} tabelas, {sum(cab['linhas'].values())} registros.")
     if confirmar and input("Isto SUBSTITUI os dados atuais do banco. Digite RESTAURAR para seguir: ") != "RESTAURAR":
