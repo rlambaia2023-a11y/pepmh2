@@ -386,3 +386,61 @@ async def backup_enviar_email(admin=Depends(require_admin)):
     if not r["ok"]:
         raise HTTPException(502, f"O backup foi gerado, mas o e-mail não saiu: {r['detalhe']}")
     return r
+
+
+# ── Google Drive dos backups (só master) ─────────────────────────────────────
+from fastapi.responses import RedirectResponse  # noqa: E402
+
+from app.services import google_drive as gdrive  # noqa: E402
+
+
+@router.get("/backup/google/status")
+async def gdrive_status(admin=Depends(require_admin)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    return await gdrive.status(pool)
+
+
+@router.post("/backup/google/conectar")
+async def gdrive_conectar(admin=Depends(require_admin)):
+    if not gdrive.configurado():
+        raise HTTPException(400, "Falta configurar GOOGLE_DRIVE_CLIENT_ID e GOOGLE_DRIVE_CLIENT_SECRET no servidor.")
+    return {"url": gdrive.url_autorizacao(admin["id"])}
+
+
+@router.get("/backup/google/callback", include_in_schema=False)
+async def gdrive_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    """O Google volta para cá depois que o master autoriza; daqui volta para o painel."""
+    volta = f"{FRONTEND_URL.rstrip('/')}/admin"
+    admin_id = gdrive.validar_state(state or "")
+    if error or not code or not admin_id:
+        return RedirectResponse(f"{volta}?drive=cancelado" if error else f"{volta}?drive=erro")
+    pool = await get_pool()
+    dono = await pool.fetchval("SELECT role FROM usuarios WHERE id = $1::uuid", admin_id) if pool else None
+    if dono != "admin":
+        return RedirectResponse(f"{volta}?drive=erro")
+    try:
+        await gdrive.concluir_autorizacao(pool, code)
+    except Exception as exc:
+        logger.error("Conexão com o Google Drive falhou: %s", exc)
+        return RedirectResponse(f"{volta}?drive=erro")
+    return RedirectResponse(f"{volta}?drive=ok")
+
+
+@router.post("/backup/google/desconectar")
+async def gdrive_desconectar(admin=Depends(require_admin)):
+    pool = await get_pool()
+    await gdrive.desconectar(pool)
+    return {"ok": True}
+
+
+@router.post("/backup/google/enviar")
+async def gdrive_enviar(admin=Depends(require_admin)):
+    pool = await get_pool()
+    if not (await gdrive.status(pool))["conectado"]:
+        raise HTTPException(400, "Conecte o Google Drive primeiro.")
+    r = await bkp.backup_no_drive(pool, "drive_manual")
+    if not r["ok"]:
+        raise HTTPException(502, f"O backup foi gerado, mas o Drive não aceitou: {r['detalhe']}")
+    return r

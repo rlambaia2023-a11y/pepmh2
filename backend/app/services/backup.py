@@ -6,6 +6,7 @@ Backup do banco da MENTORIA TEGO, sem depender do plano pago do Railway.
   então os tipos voltam iguais).
 - Cópia automática diária: às 03:00 (horário de Brasília) o servidor gera o backup e manda
   por e-mail, anexado, para BACKUP_EMAIL (padrão: o e-mail master).
+- Se o Google Drive estiver conectado no painel, a cópia diária também vai para a pasta "Backups MENTORIA TEGO".
 - O master também baixa o arquivo pelo painel e salva onde quiser (Google Drive, computador).
 - Restauração: backend/tools/restaurar_backup.py
 """
@@ -115,13 +116,28 @@ async def backup_por_email(pool, origem: str) -> dict:
     return {"ok": ok, "detalhe": det, "tamanho_bytes": len(arquivo), "registros": total, "para": destino_email()}
 
 
-async def _ja_fez_hoje(pool) -> bool:
+async def backup_no_drive(pool, origem: str) -> dict:
+    from app.services import google_drive as gd
+    arquivo, cab = await gerar_backup(pool)
+    total = sum(cab["linhas"].values())
+    try:
+        f = await gd.enviar(pool, arquivo, nome_arquivo())
+        await registrar(pool, origem, len(arquivo), total, True, f.get("name", ""))
+        logger.info("Backup %s enviado ao Google Drive (%d bytes)", origem, len(arquivo))
+        return {"ok": True, "arquivo": f.get("name"), "link": f.get("webViewLink"), "tamanho_bytes": len(arquivo)}
+    except Exception as exc:
+        await registrar(pool, origem, len(arquivo), total, False, str(exc))
+        logger.error("Backup %s no Drive falhou: %s", origem, exc)
+        return {"ok": False, "detalhe": str(exc)}
+
+
+async def _ja_fez_hoje(pool, origem: str = "automatico") -> bool:
     hoje = datetime.now(FUSO).date()
     try:
         # pronto se já saiu um ok hoje, ou se já tentou 3 vezes (não fica insistindo o dia todo)
         r = await pool.fetchrow(
             """SELECT bool_or(ok) AS algum_ok, count(*) AS tentativas FROM backup_log
-               WHERE origem = 'automatico' AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date = $1""", hoje)
+               WHERE origem = $2 AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date = $1""", hoje, origem)
         return bool(r["algum_ok"]) or r["tentativas"] >= 3
     except Exception:
         return False
@@ -137,8 +153,12 @@ async def rotina_diaria(get_pool) -> None:
         try:
             agora = datetime.now(FUSO)
             pool = await get_pool()
-            if pool and agora.hour >= HORA_AUTOMATICA and not await _ja_fez_hoje(pool):
-                await backup_por_email(pool, "automatico")
+            if pool and agora.hour >= HORA_AUTOMATICA:
+                if not await _ja_fez_hoje(pool, "automatico"):
+                    await backup_por_email(pool, "automatico")
+                from app.services import google_drive as gd
+                if gd.configurado() and (await gd.status(pool))["conectado"] and not await _ja_fez_hoje(pool, "drive_automatico"):
+                    await backup_no_drive(pool, "drive_automatico")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
