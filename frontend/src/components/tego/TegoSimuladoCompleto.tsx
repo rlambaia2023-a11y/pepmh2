@@ -43,12 +43,13 @@ function fmtRelogio(seg: number) {
   return `${h}:${m.toString().padStart(2, "0")}:${ss.toString().padStart(2, "0")}`;
 }
 
-export function TegoSimuladoCompleto() {
+export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?: number } = {}) {
   const [est, setEst] = useState<Estado | null>(null);
   const [res, setRes] = useState<Resultado | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-  const [quantidade, setQuantidade] = useState<number>(120);
+  const [quantidade, setQuantidade] = useState<number>(quantidadeInicial ?? 120);
+  useEffect(() => { if (quantidadeInicial) setQuantidade(quantidadeInicial); }, [quantidadeInicial]);
   const [ritmo, setRitmo] = useState<(typeof RITMOS)[number]["id"]>("prova");
   const [docente, setDocente] = useState(false);
   const [atual, setAtual] = useState(0);
@@ -171,7 +172,8 @@ export function TegoSimuladoCompleto() {
       <div className={`${caixa} max-w-2xl space-y-4`}>
         {erroBox}
         <h2 className="font-semibold text-white text-lg">🏁 Simulado completo TEGO</h2>
-        <div className="space-y-2">
+        {/* quando a tela do Simulado já tem a escolha no topo, não repete aqui */}
+        {!quantidadeInicial && <div className="space-y-2">
           <p className="text-slate-300 text-sm font-medium">Quantas questões?</p>
           <div className="grid grid-cols-4 sm:grid-cols-7 gap-2" role="radiogroup" aria-label="Quantidade de questões">
             {QUANTIDADES.map((q) => (
@@ -183,7 +185,7 @@ export function TegoSimuladoCompleto() {
             ))}
           </div>
           <p className="text-slate-500 text-xs">{quantidade === 120 ? "120 é o tamanho real da 1ª fase." : "Simulado menor, com a mesma divisão da prova."}</p>
-        </div>
+        </div>}
         <ul className="text-slate-300 text-sm space-y-1.5 list-disc pl-5">
           <li>{quantidade} questões de 4 alternativas, no padrão da 1ª fase da prova.</li>
           <li>Bloco 1: {porBloco} de Ginecologia. Bloco 2: {porBloco} de Obstetrícia. Intervalo entre eles.</li>

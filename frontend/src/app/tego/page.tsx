@@ -98,6 +98,7 @@ export default function TegoPage() {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [hist, setHist] = useState<Historico | null>(null);
   const [modoSimulado, setModoSimulado] = useState<"avulsa" | "completo">("avulsa");
+  const [qtdSimulado, setQtdSimulado] = useState<number>(120);
   const router = useRouter();
 
   // Atalhos do cronograma para a aba certa
@@ -172,15 +173,28 @@ export default function TegoPage() {
         {tab === "cronograma" && <TegoCronograma onIr={irPara} />}
         {tab === "simulador"  && (
           <div className="space-y-4">
-            <div className="inline-flex bg-slate-800 border border-slate-700 rounded-lg p-1" role="tablist">
-              {([["avulsa", "Questão avulsa"], ["completo", "Simulado completo"]] as const).map(([m, l]) => (
-                <button key={m} role="tab" aria-selected={modoSimulado === m} onClick={() => setModoSimulado(m)}
-                  className={`px-3 py-1.5 rounded-md text-sm font-medium ${modoSimulado === m ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"}`}>
-                  {l}
-                </button>
-              ))}
+            {/* Escolha de quantas questões gerar: 1 (avulsa) ou simulado de 10 a 120 */}
+            <div className="bg-slate-800 border border-slate-700 rounded-xl p-3 space-y-2">
+              <p className="text-slate-300 text-sm font-medium">Quantas questões gerar?</p>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2" role="radiogroup" aria-label="Quantidade de questões">
+                {([1, 10, 20, 30, 40, 60, 90, 120] as const).map((q) => {
+                  const ativo = q === 1 ? modoSimulado === "avulsa" : modoSimulado === "completo" && qtdSimulado === q;
+                  return (
+                    <button key={q} type="button" role="radio" aria-checked={ativo}
+                      onClick={() => { if (q === 1) setModoSimulado("avulsa"); else { setQtdSimulado(q); setModoSimulado("completo"); } }}
+                      className={`py-2 rounded-lg text-sm font-semibold border transition-colors ${ativo
+                        ? "bg-indigo-600 border-indigo-400 text-white" : "bg-slate-900/40 border-slate-600 text-slate-300 hover:border-indigo-400"}`}>
+                      {q === 1 ? "1 avulsa" : q}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-slate-500 text-xs">
+                {modoSimulado === "avulsa" ? "Uma questão por vez, na área e dificuldade que você escolher."
+                  : `Simulado de ${qtdSimulado}: ${qtdSimulado / 2} de Ginecologia + ${qtdSimulado / 2} de Obstetrícia.`}
+              </p>
             </div>
-            {modoSimulado === "avulsa" ? <TegoSimulador /> : <TegoSimuladoCompleto />}
+            {modoSimulado === "avulsa" ? <TegoSimulador /> : <TegoSimuladoCompleto quantidadeInicial={qtdSimulado} />}
           </div>
         )}
         {tab === "casos"      && <TegoCasoClinico />}
