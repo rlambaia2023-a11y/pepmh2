@@ -1,7 +1,7 @@
 """
 Simulado completo no formato da 1ª fase do TEGO:
-120 questões de 4 alternativas — bloco 1 com 60 de Ginecologia e bloco 2 com 60 de
-Obstetrícia, 2 horas cada. Questões vêm do banco (tego_questoes); o que faltar é gerado
+o aluno escolhe 10, 20, 30, 40, 60, 90 ou 120 questões de 4 alternativas — metade no
+bloco 1 (Ginecologia) e metade no bloco 2 (Obstetrícia). O padrão é 120 (60 + 60, 2 h cada). Questões vêm do banco (tego_questoes); o que faltar é gerado
 pela IA em lotes, em segundo plano, e passa a fazer parte do banco.
 """
 import asyncio
@@ -18,6 +18,13 @@ logger = logging.getLogger(__name__)
 
 QUESTOES_POR_BLOCO = 60
 MINUTOS_PADRAO = 120
+QUANTIDADES = (10, 20, 30, 40, 60, 90, 120)   # opções de tamanho do simulado
+TOTAL_PADRAO = 120
+
+
+def minutos_sugeridos(total: int) -> int:
+    """Mesmo ritmo da prova: 2 minutos por questão (60 questões → 2 h por bloco)."""
+    return max(10, (total // 2) * 2)
 LOTE = 5            # questões por chamada à IA
 PARALELO = 3        # chamadas simultâneas à IA
 
@@ -194,6 +201,12 @@ def preparo_em_andamento(simulado_id: str) -> bool:
     return bool(t and not t.done())
 
 
+def cancelar_preparo(simulado_id: str) -> None:
+    t = _TAREFAS.pop(str(simulado_id), None)
+    if t and not t.done():
+        t.cancel()
+
+
 def disparar_preparo(pool, simulado_id: str, usuario_id) -> None:
     if preparo_em_andamento(simulado_id):
         return
@@ -209,13 +222,19 @@ async def _atualizar_preparo(pool, simulado_id, **campos):
 
 
 async def preparar_simulado(pool, simulado_id, usuario_id) -> None:
-    """Completa o banco (gerando o que faltar) e monta os 120 itens do simulado."""
+    """Completa o banco (gerando o que faltar) e monta os itens do simulado no tamanho escolhido."""
     try:
-        plano = {1: distribuicao_bloco(AREAS_GIN), 2: distribuicao_bloco(AREAS_OBST)}
+        total = await pool.fetchval("SELECT total_questoes FROM tego_simulados_v2 WHERE id = $1", simulado_id)
+        if total not in QUANTIDADES:
+            total = TOTAL_PADRAO
+        por_bloco = total // 2
+        plano = {1: distribuicao_bloco(AREAS_GIN, por_bloco), 2: distribuicao_bloco(AREAS_OBST, por_bloco)}
         # 1) quantas inéditas faltam por área
         faltas: dict[int, int] = {}
         for bloco in (1, 2):
             for area, n in plano[bloco].items():
+                if n <= 0:
+                    continue
                 ineditas = await _contar_ineditas(pool, usuario_id, area)
                 if ineditas < n:
                     faltas[area] = n - ineditas
@@ -249,7 +268,7 @@ async def preparar_simulado(pool, simulado_id, usuario_id) -> None:
                     pedir -= LOTE
             await asyncio.gather(*tarefas)
 
-        # 3) monta os itens: Ginecologia (1–60) e Obstetrícia (61–120), áreas embaralhadas
+        # 3) monta os itens: Ginecologia (primeira metade) e Obstetrícia (segunda), áreas embaralhadas
         await _atualizar_preparo(pool, simulado_id, etapa="montando")
         usadas: set = set()
         itens: list[tuple[int, Any, int]] = []
@@ -257,6 +276,8 @@ async def preparar_simulado(pool, simulado_id, usuario_id) -> None:
         for bloco in (1, 2):
             selecao = []
             for area, n in plano[bloco].items():
+                if n <= 0:
+                    continue
                 rows = await _selecionar(pool, usuario_id, area, n, usadas)
                 faltando += n - len(rows)
                 for r in rows:

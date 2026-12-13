@@ -173,7 +173,7 @@ export default function TegoPage() {
         {tab === "simulador"  && (
           <div className="space-y-4">
             <div className="inline-flex bg-slate-800 border border-slate-700 rounded-lg p-1" role="tablist">
-              {([["avulsa", "Questão avulsa"], ["completo", "Simulado completo (120)"]] as const).map(([m, l]) => (
+              {([["avulsa", "Questão avulsa"], ["completo", "Simulado completo"]] as const).map(([m, l]) => (
                 <button key={m} role="tab" aria-selected={modoSimulado === m} onClick={() => setModoSimulado(m)}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium ${modoSimulado === m ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"}`}>
                   {l}

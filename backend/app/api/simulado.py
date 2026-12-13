@@ -1,7 +1,7 @@
 """
 Simulado completo TEGO — /api/tego/simulado-completo
 
-POST /iniciar                  cria (ou retoma) o simulado do usuário e prepara as 120 questões
+POST /iniciar                  cria (ou retoma) o simulado do usuário com 10/20/30/40/60/90/120 questões
 GET  /atual                    simulado em andamento, se houver
 GET  /{id}                     estado + questões do bloco atual (sem gabarito)
 POST /{id}/comecar-bloco       inicia o próximo bloco (o cronômetro roda no servidor)
@@ -21,7 +21,8 @@ from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
 from app.services.historico import registrar_atividade
 from app.services.simulado import (
-    AREAS_GIN, AREAS_OBST, MINUTOS_PADRAO, disparar_preparo, preparo_em_andamento,
+    AREAS_GIN, AREAS_OBST, MINUTOS_PADRAO, QUANTIDADES, TOTAL_PADRAO, disparar_preparo,
+    minutos_sugeridos, preparo_em_andamento,
 )
 from app.services.tego import AREAS_TEGO
 
@@ -97,6 +98,7 @@ async def _estado(pool, s, usuario) -> dict:
         preparo = json.loads(preparo)
     return {
         "id": str(s["id"]), "status": s["status"], "minutos_por_bloco": s["minutos_por_bloco"],
+        "total_questoes": s["total_questoes"], "por_bloco": (s["total_questoes"] or TOTAL_PADRAO) // 2,
         "bloco_atual": bloco, "agora": datetime.now(timezone.utc).isoformat(),
         "prazo": prazo.isoformat() if prazo else None,
         "blocos": blocos, "preparo": preparo, "itens": itens,
@@ -105,7 +107,8 @@ async def _estado(pool, s, usuario) -> dict:
 
 
 class IniciarReq(BaseModel):
-    minutos_por_bloco: int = Field(default=MINUTOS_PADRAO, ge=10, le=180)
+    quantidade: int = Field(default=TOTAL_PADRAO, description="10, 20, 30, 40, 60, 90 ou 120 questões")
+    minutos_por_bloco: Optional[int] = Field(default=None, ge=5, le=180)   # vazio = 2 min por questão
 
 
 @router.post("/iniciar")
@@ -116,10 +119,13 @@ async def iniciar(req: IniciarReq, usuario=Depends(get_usuario_atual)):
         usuario["id"], list(ATIVOS))
     if ativo:
         return await _estado(pool, ativo, usuario)
+    if req.quantidade not in QUANTIDADES:
+        raise HTTPException(400, "Escolha 10, 20, 30, 40, 60, 90 ou 120 questões.")
+    minutos = req.minutos_por_bloco or minutos_sugeridos(req.quantidade)
     row = await pool.fetchrow(
         """INSERT INTO tego_simulados_v2 (usuario_id, modo, total_questoes, tempo_minutos, status, minutos_por_bloco, bloco_atual, preparo)
-           VALUES ($1, 'tego_completo', 120, $2, 'preparando', $3, 0, '{"etapa":"iniciando"}'::jsonb) RETURNING *""",
-        usuario["id"], req.minutos_por_bloco * 2, req.minutos_por_bloco)
+           VALUES ($1, 'tego_completo', $4, $2, 'preparando', $3, 0, '{"etapa":"iniciando"}'::jsonb) RETURNING *""",
+        usuario["id"], minutos * 2, minutos, req.quantidade)
     disparar_preparo(pool, str(row["id"]), usuario["id"])
     return await _estado(pool, row, usuario)
 

@@ -41,7 +41,11 @@ const ROTULO_TIPO: Record<string, string> = {
   resumo: "Resumo", aula: "Mentoria", anotacao_mentor: "Anotação", simulado: "Simulado completo",
 };
 
-export function HistoricoView({ h, mostrarDocencia = true }: { h: Historico; mostrarDocencia?: boolean }) {
+export function HistoricoView({ h, mostrarDocencia = true, onApagarSimulado }: {
+  h: Historico; mostrarDocencia?: boolean;
+  /** só master, professores e mentores recebem: mostra a lixeira em cada simulado */
+  onApagarSimulado?: (id: string) => void;
+}) {
   const k = h.kpis;
   const ga = h.grandes_areas;
   const vazio = k.questoes === 0 && h.timeline.length === 0;
@@ -150,7 +154,7 @@ export function HistoricoView({ h, mostrarDocencia = true }: { h: Historico; mos
           ) : (
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", fontSize: ".85rem", borderCollapse: "collapse" }}>
-                <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th>Data</th><th>Nota</th><th>Gineco</th><th>Obstetrícia</th><th>Resultado</th></tr></thead>
+                <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th>Data</th><th>Questões</th><th>Nota</th><th>Gineco</th><th>Obstetrícia</th><th>Resultado</th>{onApagarSimulado && <th />}</tr></thead>
                 <tbody>
                   {h.simulados.map((sm) => {
                     const g = sm.nota_ginecologia !== null ? Number(sm.nota_ginecologia) : null;
@@ -159,10 +163,19 @@ export function HistoricoView({ h, mostrarDocencia = true }: { h: Historico; mos
                     return (
                       <tr key={sm.id} style={{ borderTop: "1px solid var(--line)" }}>
                         <td style={{ padding: "6px 0" }}>{fmtData(sm.created_at)}</td>
+                        <td>{sm.total_questoes}</td>
                         <td style={{ color: corTaxa(n), fontWeight: 700 }}>{n !== null ? `${n}%` : "—"}</td>
                         <td style={{ color: corTaxa(g) }}>{g !== null ? `${g}%` : "—"}</td>
                         <td style={{ color: corTaxa(o) }}>{o !== null ? `${o}%` : "—"}</td>
                         <td style={{ color: sm.aprovado ? "var(--ok)" : "var(--bad)", fontWeight: 600 }}>{sm.aprovado ? "Passaria" : "Abaixo de 60%"}</td>
+                        {onApagarSimulado && (
+                          <td style={{ textAlign: "right" }}>
+                            <button type="button" onClick={() => onApagarSimulado(sm.id)} title="Apagar simulado" aria-label="Apagar simulado"
+                              style={{ background: "none", border: "1px solid var(--line)", borderRadius: 8, padding: "2px 8px", cursor: "pointer", color: "var(--bad)" }}>
+                              🗑️
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

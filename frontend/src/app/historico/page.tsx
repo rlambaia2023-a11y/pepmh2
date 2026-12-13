@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { HistoricoView } from "@/components/historico/HistoricoView";
-import { apiGet, apiPatch, apiPost } from "@/lib/tego-api";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 import { AlunoResumo, Historico, ROLE_LABEL, fmtData } from "@/lib/historico-types";
 import { EntrarTurma, GerenciarTurmas, useTurmas } from "@/components/historico/Turmas";
 
@@ -58,6 +58,18 @@ export default function HistoricoPage() {
   useEffect(() => { if (role) carregarMeu(); }, [role, carregarMeu]);
   useEffect(() => { if (aba === "alunos" && docente) carregarAlunos(); }, [filtroTurma]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (aba === "alunos" && docente && alunos === null) carregarAlunos(); }, [aba, docente, alunos, carregarAlunos]);
+
+  // master, professores e mentores podem apagar simulados (os seus e os dos alunos das suas turmas)
+  async function apagarSimulado(id: string, alunoId?: string) {
+    if (!confirm("Apagar este simulado de vez? Ele sai do histórico e as notas dele deixam de contar.")) return;
+    setErro("");
+    try {
+      await apiDelete(`/api/historico/simulados/${id}`);
+      if (alunoId) { await abrirAluno(alunoId); setAlunos(null); } else await carregarMeu();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível apagar o simulado.");
+    }
+  }
 
   async function abrirAluno(id: string) {
     setErro(""); setAlunoSel(null);
@@ -138,7 +150,7 @@ export default function HistoricoPage() {
                 </button>
                 {msgData && <span style={{ fontSize: ".85rem", color: "var(--ink-3)" }}>{msgData}</span>}
               </div>
-              <HistoricoView h={meu} />
+              <HistoricoView h={meu} onApagarSimulado={docente ? (id) => apagarSimulado(id) : undefined} />
             </>
           )}
         </>
@@ -237,7 +249,8 @@ export default function HistoricoPage() {
             ))}
           </div>
 
-          <HistoricoView h={alunoSel} mostrarDocencia={false} />
+          <HistoricoView h={alunoSel} mostrarDocencia={false}
+            onApagarSimulado={docente ? (id) => apagarSimulado(id, alunoSel.usuario.id) : undefined} />
         </div>
       )}
     </div>

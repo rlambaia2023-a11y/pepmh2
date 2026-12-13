@@ -8,6 +8,8 @@ GET  /api/historico/alunos/{id}/anotacoes   anotações de acompanhamento
 POST /api/historico/alunos/{id}/anotacoes   nova anotação do professor/mentor
 POST /api/historico/presenca                registra entrada numa sala de mentoria
 PATCH /api/historico/preferencias           data da prova (contagem regressiva)
+DELETE /api/historico/simulados/{id}        apaga um simulado (master: qualquer um; professor/mentor: os seus
+                                            e os dos alunos das suas turmas)
 """
 import json
 import logging
@@ -175,3 +177,39 @@ async def salvar_preferencias(req: PreferenciasReq, usuario=Depends(get_usuario_
         usuario["id"], json.dumps({"data_prova": valor}),
     )
     return {"ok": True, "data_prova": valor}
+
+
+@router.delete("/simulados/{simulado_id}")
+async def apagar_simulado(simulado_id: str, usuario=Depends(_exigir_docente)):
+    """Apaga o simulado com respostas e itens (cascade) e desfaz o que ele somou no histórico."""
+    pool = await _pool_ou_503()
+    try:
+        s = await pool.fetchrow(
+            "SELECT id, usuario_id, status, total_acertos, total_questoes FROM tego_simulados_v2 WHERE id = $1::uuid",
+            simulado_id)
+    except Exception:
+        s = None
+    if not s:
+        raise HTTPException(404, "Simulado não encontrado")
+    dono = s["usuario_id"]
+    if str(dono) != str(usuario["id"]) and not await pode_ver_aluno(pool, usuario, dono):
+        raise HTTPException(403, "Você só pode apagar os seus simulados e os dos alunos das suas turmas.")
+    from app.services.simulado import cancelar_preparo
+    cancelar_preparo(str(s["id"]))
+    async with pool.acquire() as con:
+        async with con.transaction():
+            if s["status"] == "concluido":
+                # o que o simulado somou ao concluir (completo e avulso usam total_questoes/total_acertos)
+                total, acertos = s["total_questoes"] or 0, s["total_acertos"] or 0
+                await con.execute(
+                    """UPDATE banco_aluno SET tego_sessoes = GREATEST(tego_sessoes - 1, 0),
+                              tego_acertos = GREATEST(tego_acertos - $2, 0),
+                              tego_total = GREATEST(tego_total - $3, 0), updated_at = NOW()
+                       WHERE usuario_id = $1""", dono, acertos or 0, total or 0)
+            await con.execute(
+                "DELETE FROM atividades_usuario WHERE usuario_id = $1 AND tipo = 'simulado' AND detalhe->>'simulado_id' = $2",
+                dono, str(s["id"]))
+            await con.execute("DELETE FROM tego_respostas_v2 WHERE simulado_id = $1", s["id"])
+            await con.execute("DELETE FROM tego_simulados_v2 WHERE id = $1", s["id"])
+    logger.info("Simulado %s apagado por %s (%s)", s["id"], usuario["id"], usuario["role"])
+    return {"ok": True}

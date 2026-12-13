@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { tegoGet, tegoPost } from "@/lib/tego-api";
+import { apiDelete, tegoGet, tegoPost } from "@/lib/tego-api";
 
 type Item = { ordem: number; enunciado: string; alternativas: Record<string, string>; resposta: string | null; marcada: boolean };
 type Estado = {
   id: string; status: string; minutos_por_bloco: number; bloco_atual: number | null;
+  total_questoes?: number; por_bloco?: number;
   agora: string; prazo: string | null;
   blocos: Record<string, { total: number; respondidas: number; marcadas: number }>;
   preparo: { etapa?: string; a_gerar?: number; geradas?: number; mensagem?: string };
@@ -21,6 +22,19 @@ type Resultado = {
 };
 
 const BASE = "simulado-completo";
+const QUANTIDADES = [10, 20, 30, 40, 60, 90, 120] as const;
+const DOCENTES = ["admin", "professor", "mentor"];
+// ritmo da prova: 2 min por questão; as outras opções apertam ou afrouxam esse ritmo
+const RITMOS = [
+  { id: "prova", fator: 2, rotulo: "igual à prova" },
+  { id: "rapido", fator: 1.5, rotulo: "treino de ritmo" },
+  { id: "folga", fator: 2.5, rotulo: "mais folga" },
+] as const;
+
+function fmtMin(min: number) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h${m ? m.toString().padStart(2, "0") : ""}` : `${m} min`;
+}
 const NOME_BLOCO: Record<number, string> = { 1: "Ginecologia", 2: "Obstetrícia" };
 
 function fmtRelogio(seg: number) {
@@ -34,7 +48,9 @@ export function TegoSimuladoCompleto() {
   const [res, setRes] = useState<Resultado | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-  const [minutos, setMinutos] = useState(120);
+  const [quantidade, setQuantidade] = useState<number>(120);
+  const [ritmo, setRitmo] = useState<(typeof RITMOS)[number]["id"]>("prova");
+  const [docente, setDocente] = useState(false);
   const [atual, setAtual] = useState(0);
   const [restante, setRestante] = useState<number | null>(null);
   const [confirmarEntrega, setConfirmarEntrega] = useState(false);
@@ -65,6 +81,9 @@ export function TegoSimuladoCompleto() {
   }, [aplicar]);
 
   useEffect(() => { recarregar(); }, [recarregar]);
+  useEffect(() => {
+    try { setDocente(DOCENTES.includes(JSON.parse(localStorage.getItem("mt_user") || "null")?.role)); } catch { /* aluno */ }
+  }, []);
 
   // Acompanha o preparo das questões
   useEffect(() => {
@@ -96,13 +115,26 @@ export function TegoSimuladoCompleto() {
     catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível concluir a ação."); }
   }
 
-  const iniciar = () => acao(() => tegoPost<Estado>(`${BASE}/iniciar`, { minutos_por_bloco: minutos }));
+  const porBloco = quantidade / 2;
+  const minutosBloco = (fator: number) => Math.max(5, Math.round(porBloco * fator));
+  const fatorAtual = RITMOS.find((x) => x.id === ritmo)!.fator;
+  const iniciar = (qtd = quantidade, min = minutosBloco(fatorAtual)) =>
+    acao(() => tegoPost<Estado>(`${BASE}/iniciar`, { quantidade: qtd, minutos_por_bloco: min }));
   const comecarBloco = () => acao(() => tegoPost<Estado>(`${BASE}/${est!.id}/comecar-bloco`, {}));
   const entregar = () => acao(() => tegoPost<Estado>(`${BASE}/${est!.id}/encerrar-bloco`, {}));
+  // depois do erro: tenta de novo com o mesmo tamanho e tempo
   async function recomecar() {
+    const qtd = est?.total_questoes ?? quantidade, min = est?.minutos_por_bloco;
     if (est) { try { await tegoPost(`${BASE}/${est.id}/abandonar`, {}); } catch { /* segue */ } }
     setRes(null); setEst(null);
-    await iniciar();
+    await iniciar(qtd, min ?? minutosBloco(fatorAtual));
+  }
+  // depois do resultado: volta para a tela de escolha
+  function novoSimulado() { setRes(null); setEst(null); setAtual(0); window.scrollTo({ top: 0 }); }
+  async function apagarSimulado() {
+    if (!est || !confirm("Apagar este simulado de vez? Ele sai do histórico e as notas dele deixam de contar.")) return;
+    try { await apiDelete(`/api/historico/simulados/${est.id}`); novoSimulado(); }
+    catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível apagar."); }
   }
   async function abandonar() {
     if (!est || !confirm("Cancelar este simulado? As respostas dele não contam no histórico.")) return;
@@ -139,24 +171,37 @@ export function TegoSimuladoCompleto() {
       <div className={`${caixa} max-w-2xl space-y-4`}>
         {erroBox}
         <h2 className="font-semibold text-white text-lg">🏁 Simulado completo TEGO</h2>
+        <div className="space-y-2">
+          <p className="text-slate-300 text-sm font-medium">Quantas questões?</p>
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2" role="radiogroup" aria-label="Quantidade de questões">
+            {QUANTIDADES.map((q) => (
+              <button key={q} type="button" role="radio" aria-checked={quantidade === q} onClick={() => setQuantidade(q)}
+                className={`py-2.5 rounded-lg text-sm font-semibold border transition-colors ${quantidade === q
+                  ? "bg-indigo-600 border-indigo-400 text-white" : "bg-slate-900/40 border-slate-600 text-slate-300 hover:border-indigo-400"}`}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <p className="text-slate-500 text-xs">{quantidade === 120 ? "120 é o tamanho real da 1ª fase." : "Simulado menor, com a mesma divisão da prova."}</p>
+        </div>
         <ul className="text-slate-300 text-sm space-y-1.5 list-disc pl-5">
-          <li>120 questões de 4 alternativas, como na 1ª fase da prova.</li>
-          <li>Bloco 1: 60 de Ginecologia. Bloco 2: 60 de Obstetrícia. Intervalo entre eles.</li>
+          <li>{quantidade} questões de 4 alternativas, no padrão da 1ª fase da prova.</li>
+          <li>Bloco 1: {porBloco} de Ginecologia. Bloco 2: {porBloco} de Obstetrícia. Intervalo entre eles.</li>
           <li>Cronômetro por bloco. Quando o tempo acaba, o bloco é entregue sozinho.</li>
           <li>Suas respostas ficam salvas no servidor: se a internet cair ou você fechar a página, continua de onde parou.</li>
           <li>Para passar: pelo menos 60% em Ginecologia <strong>e</strong> 60% em Obstetrícia.</li>
         </ul>
         <div className="flex items-center gap-3 flex-wrap">
           <label className="text-slate-400 text-sm" htmlFor="min-bloco">Tempo por bloco:</label>
-          <select id="min-bloco" value={minutos} onChange={(e) => setMinutos(Number(e.target.value))}
+          <select id="min-bloco" value={ritmo} onChange={(e) => setRitmo(e.target.value as typeof ritmo)}
             className="bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
-            <option value={120}>2 horas (igual à prova)</option>
-            <option value={90}>1h30 (treino de ritmo)</option>
-            <option value={150}>2h30 (mais folga)</option>
+            {RITMOS.map((x) => (
+              <option key={x.id} value={x.id}>{fmtMin(minutosBloco(x.fator))} ({x.rotulo})</option>
+            ))}
           </select>
         </div>
-        <button onClick={iniciar} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white w-full`}>
-          Preparar meu simulado
+        <button onClick={() => iniciar()} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white w-full`}>
+          Preparar simulado de {quantidade} questões
         </button>
         <p className="text-slate-500 text-xs">
           As questões vêm do banco da plataforma; o que faltar é gerado pela IA na hora. Da primeira vez pode levar alguns minutos.
@@ -208,11 +253,11 @@ export function TegoSimuladoCompleto() {
         {erroBox}
         {est.status === "intervalo" && (
           <p className="text-green-300 text-sm">
-            ✅ Bloco de Ginecologia entregue ({b1?.respondidas ?? 0} de {b1?.total ?? 60} respondidas). Respire, beba água.
+            ✅ Bloco de Ginecologia entregue ({b1?.respondidas ?? 0} de {b1?.total ?? est.por_bloco ?? 60} respondidas). Respire, beba água.
           </p>
         )}
         <h2 className="font-semibold text-white text-lg">
-          Bloco {proximo}: {NOME_BLOCO[proximo]} — 60 questões
+          Bloco {proximo}: {NOME_BLOCO[proximo]} — {est.blocos[String(proximo)]?.total ?? est.por_bloco ?? 60} questões
         </h2>
         <p className="text-slate-300 text-sm">
           Você terá {est.minutos_por_bloco} minutos. O cronômetro começa ao clicar e não pausa.
@@ -341,6 +386,7 @@ export function TegoSimuladoCompleto() {
     return (
       <div className="space-y-5">
         <div className={`${caixa} space-y-4`}>
+          {erroBox}
           <div className="flex items-center justify-between flex-wrap gap-3">
             <h2 className="font-semibold text-white text-lg">Resultado do simulado</h2>
             <span className={`px-3 py-1 rounded-full text-sm font-bold ${res.aprovado ? "bg-green-700 text-white" : "bg-red-800 text-red-100"}`}>
@@ -375,7 +421,14 @@ export function TegoSimuladoCompleto() {
               </div>
             ))}
           </div>
-          <button onClick={recomecar} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white`}>Fazer outro simulado</button>
+          <div className="flex gap-3 flex-wrap">
+            <button onClick={novoSimulado} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white`}>Fazer outro simulado</button>
+            {docente && (
+              <button onClick={apagarSimulado} className={`${btn} bg-red-900/60 hover:bg-red-800 text-red-100 border border-red-700`}>
+                🗑️ Apagar este simulado
+              </button>
+            )}
+          </div>
         </div>
 
         <div className={`${caixa} space-y-3`}>
