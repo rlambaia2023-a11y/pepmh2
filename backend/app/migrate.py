@@ -24,6 +24,7 @@ SQL_FILES = [
     "migration_v7_link_meet.sql",                     # link do Google Meet em salas e teleconsultas
     "migration_v8_config.sql",                        # configurações do sistema
     "migration_v9_pergunte_ia.sql",                   # página Pergunte à IA (professores)
+    "migration_v10_backup.sql",                       # registro dos backups
 ]
 
 # Schemas iniciais escritos sem IF NOT EXISTS: só rodam em banco novo (tabela-sentinela ausente)

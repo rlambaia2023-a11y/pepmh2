@@ -1,6 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import BackupPainel from '@/components/BackupPainel';
 
 interface Usuario {
   id: string;
@@ -231,6 +232,8 @@ export default function AdminPage() {
           {msg}
         </div>
       )}
+
+      {tab === 'lista' && <BackupPainel />}
 
       {/* Novo usuário */}
       {tab === 'novo' && (

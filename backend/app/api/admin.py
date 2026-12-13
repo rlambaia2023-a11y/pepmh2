@@ -344,3 +344,45 @@ async def meu_banco(usuario=Depends(get_usuario_atual)):
             await pool.execute("INSERT INTO banco_professor (usuario_id) VALUES ($1)", uid)
             row = await pool.fetchrow("SELECT * FROM banco_professor WHERE usuario_id = $1", uid)
     return dict(row) if row else {}
+
+
+# ── Backup do banco (só master) ───────────────────────────────────────────────
+from fastapi.responses import Response  # noqa: E402
+
+from app.services import backup as bkp  # noqa: E402
+
+
+@router.get("/backup/status")
+async def backup_status(admin=Depends(require_admin)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    rows = await pool.fetch(
+        "SELECT origem, tamanho_bytes, total_linhas, ok, detalhe, criado_em FROM backup_log ORDER BY criado_em DESC LIMIT 10")
+    return {"automatico": os.getenv("BACKUP_AUTOMATICO", "1") != "0", "hora": bkp.HORA_AUTOMATICA,
+            "email_destino": bkp.destino_email(),
+            "ultimos": [{**dict(r), "criado_em": r["criado_em"].isoformat()} for r in rows]}
+
+
+@router.get("/backup/baixar")
+async def backup_baixar(admin=Depends(require_admin)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    arquivo, cab = await bkp.gerar_backup(pool)
+    await bkp.registrar(pool, "download", len(arquivo), sum(cab["linhas"].values()), True, admin["email"])
+    nome = bkp.nome_arquivo()
+    return Response(arquivo, media_type="application/gzip",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store",
+                             "X-Backup-Nome": nome})
+
+
+@router.post("/backup/enviar-email")
+async def backup_enviar_email(admin=Depends(require_admin)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    r = await bkp.backup_por_email(pool, "email_manual")
+    if not r["ok"]:
+        raise HTTPException(502, f"O backup foi gerado, mas o e-mail não saiu: {r['detalhe']}")
+    return r

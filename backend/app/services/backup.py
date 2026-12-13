@@ -1,0 +1,140 @@
+"""
+Backup do banco da MENTORIA TEGO, sem depender do plano pago do Railway.
+
+- gerar_backup(): copia todas as tabelas do schema public para um arquivo .json.gz
+  (o próprio Postgres gera o JSON de cada tabela, e a restauração usa json_populate_recordset,
+  então os tipos voltam iguais).
+- Cópia automática diária: às 03:00 (horário de Brasília) o servidor gera o backup e manda
+  por e-mail, anexado, para BACKUP_EMAIL (padrão: o e-mail master).
+- O master também baixa o arquivo pelo painel e salva onde quiser (Google Drive, computador).
+- Restauração: backend/tools/restaurar_backup.py
+"""
+import asyncio
+import base64
+import gzip
+import json
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+FUSO = timezone(timedelta(hours=-3))           # Brasília (sem horário de verão)
+HORA_AUTOMATICA = int(os.getenv("BACKUP_HORA", "3") or 3)
+LIMITE_ANEXO = 9 * 1024 * 1024                  # acima disso o e-mail vai sem anexo, só com o aviso
+
+
+def nome_arquivo(quando: datetime | None = None) -> str:
+    q = (quando or datetime.now(FUSO)).astimezone(FUSO)
+    return f"backup-mentoria-tego-{q:%Y-%m-%d-%H%M}.json.gz"
+
+
+async def _tabelas(con) -> list[str]:
+    rows = await con.fetch(
+        """SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+           AND tablename NOT IN ('backup_log') ORDER BY tablename""")
+    return [r["tablename"] for r in rows]
+
+
+async def gerar_backup(pool) -> tuple[bytes, dict]:
+    """Devolve (arquivo .json.gz, resumo com linhas por tabela)."""
+    resumo: dict[str, int] = {}
+    partes = []
+    async with pool.acquire() as con:
+        async with con.transaction(isolation="repeatable_read", readonly=True):   # foto consistente
+            for t in await _tabelas(con):
+                dados = await con.fetchval(
+                    f'SELECT coalesce(json_agg(x), \'[]\'::json)::text FROM public."{t}" x')
+                n = await con.fetchval(f'SELECT count(*) FROM public."{t}"')
+                resumo[t] = n
+                partes.append(f'{json.dumps(t)}:{dados}')
+    cab = {"sistema": "MENTORIA_TEGO", "versao": 1,
+           "gerado_em": datetime.now(FUSO).isoformat(), "linhas": resumo}
+    corpo = '{"cabecalho":' + json.dumps(cab, ensure_ascii=False) + ',"tabelas":{' + ",".join(partes) + "}}"
+    return gzip.compress(corpo.encode("utf-8"), compresslevel=9), cab
+
+
+async def registrar(pool, origem: str, tamanho: int, total_linhas: int, ok: bool, detalhe: str = "") -> None:
+    try:
+        await pool.execute(
+            """INSERT INTO backup_log (origem, tamanho_bytes, total_linhas, ok, detalhe)
+               VALUES ($1, $2, $3, $4, $5)""", origem, tamanho, total_linhas, ok, detalhe[:500])
+    except Exception as exc:
+        logger.warning("backup_log não gravado: %s", exc)
+
+
+def _enviar_com_anexo(para: str, arquivo: bytes, nome: str, cab: dict) -> tuple[bool, str]:
+    chave = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
+    remetente = os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com"))
+    if not chave:
+        return False, "BREVO_API_KEY não configurado"
+    total = sum(cab["linhas"].values())
+    mb = len(arquivo) / 1024 / 1024
+    if len(arquivo) <= LIMITE_ANEXO:
+        texto = (f"<p>Segue o backup automático da MENTORIA TEGO de {cab['gerado_em'][:16].replace('T', ' ')}.</p>"
+                 f"<p>{len(cab['linhas'])} tabelas, {total} registros, {mb:.1f} MB.</p>"
+                 "<p>Guarde este arquivo no Google Drive (abra o anexo e escolha <b>Salvar no Drive</b>). "
+                 "Ele contém dados pessoais dos usuários: não encaminhe para outras pessoas.</p>")
+        anexos = [{"name": nome, "content": base64.b64encode(arquivo).decode()}]
+    else:
+        texto = (f"<p>O backup de hoje ficou com {mb:.1f} MB, grande demais para ir anexado.</p>"
+                 "<p>Baixe pelo painel do administrador, botão <b>Baixar backup</b>.</p>")
+        anexos = []
+    try:
+        r = httpx.post("https://api.brevo.com/v3/smtp/email",
+                       headers={"api-key": chave, "Content-Type": "application/json", "accept": "application/json"},
+                       json={"sender": {"name": "MENTORIA_TEGO", "email": remetente}, "to": [{"email": para}],
+                             "subject": f"Backup MENTORIA TEGO {cab['gerado_em'][:10]}", "htmlContent": texto,
+                             **({"attachment": anexos} if anexos else {})},
+                       timeout=httpx.Timeout(60.0, connect=10.0))
+        if r.status_code in (200, 201, 202):
+            return True, "enviado com anexo" if anexos else "enviado sem anexo (arquivo grande)"
+        return False, f"Brevo {r.status_code}: {r.text[:200]}"
+    except Exception as exc:
+        return False, f"falha no envio: {exc}"
+
+
+def destino_email() -> str:
+    return (os.getenv("BACKUP_EMAIL") or os.getenv("MASTER_EMAIL") or "mh.cuidarsaude@gmail.com").strip().lower()
+
+
+async def backup_por_email(pool, origem: str) -> dict:
+    arquivo, cab = await gerar_backup(pool)
+    total = sum(cab["linhas"].values())
+    ok, det = await asyncio.to_thread(_enviar_com_anexo, destino_email(), arquivo, nome_arquivo(), cab)
+    await registrar(pool, origem, len(arquivo), total, ok, det)
+    (logger.info if ok else logger.error)("Backup %s: %s (%d bytes)", origem, det, len(arquivo))
+    return {"ok": ok, "detalhe": det, "tamanho_bytes": len(arquivo), "registros": total, "para": destino_email()}
+
+
+async def _ja_fez_hoje(pool) -> bool:
+    hoje = datetime.now(FUSO).date()
+    try:
+        # pronto se já saiu um ok hoje, ou se já tentou 3 vezes (não fica insistindo o dia todo)
+        r = await pool.fetchrow(
+            """SELECT bool_or(ok) AS algum_ok, count(*) AS tentativas FROM backup_log
+               WHERE origem = 'automatico' AND (criado_em AT TIME ZONE 'America/Sao_Paulo')::date = $1""", hoje)
+        return bool(r["algum_ok"]) or r["tentativas"] >= 3
+    except Exception:
+        return False
+
+
+async def rotina_diaria(get_pool) -> None:
+    """Roda para sempre: confere a cada 10 min se já passou da hora e se o backup de hoje já saiu."""
+    if os.getenv("BACKUP_AUTOMATICO", "1") == "0":
+        logger.info("Backup automático desligado (BACKUP_AUTOMATICO=0).")
+        return
+    await asyncio.sleep(60)
+    while True:
+        try:
+            agora = datetime.now(FUSO)
+            pool = await get_pool()
+            if pool and agora.hour >= HORA_AUTOMATICA and not await _ja_fez_hoje(pool):
+                await backup_por_email(pool, "automatico")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("Rotina de backup falhou: %s", exc)
+        await asyncio.sleep(600)

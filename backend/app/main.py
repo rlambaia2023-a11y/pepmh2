@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -78,7 +79,11 @@ async def lifespan(app: FastAPI):
     await _trocar_para_banco_novo()
     await run_migrations()
     await _seed_admin()
+    from app.services.backup import rotina_diaria
+    from app.services.db import get_pool
+    tarefa_backup = asyncio.create_task(rotina_diaria(get_pool))
     yield
+    tarefa_backup.cancel()
 
 
 app = FastAPI(
