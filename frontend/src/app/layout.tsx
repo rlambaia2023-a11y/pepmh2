@@ -11,15 +11,15 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "MENTORIA_TEGO — Ginecologia & Obstetrícia",
-  description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude) · Mentoria FEBRASGO",
+  title: "APROVA_TEGO — Use seu tempo a seu favor",
+  description: "Use seu tempo a seu favor. Preparação para o TEGO em Ginecologia e Obstetrícia",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "MENTORIA_TEGO",
+    title: "APROVA_TEGO",
   },
-  applicationName: "MENTORIA_TEGO",
+  applicationName: "APROVA_TEGO",
   keywords: ["ginecologia", "obstetrícia", "pré-natal", "TEGO", "FEBRASGO", "mentoria", "IA clínica"],
 };
 
@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="MENTORIA_TEGO" />
+        <meta name="apple-mobile-web-app-title" content="APROVA_TEGO" />
       </head>
       <body>
         <Shell>{children}</Shell>

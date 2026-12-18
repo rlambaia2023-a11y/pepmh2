@@ -114,7 +114,7 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
   }
 
   function copiar(t: Turma) {
-    const texto = `Entre na turma "${t.nome}" do MENTORIA TEGO: abra https://pepmh2.vercel.app/historico e use o código ${t.codigo}`;
+    const texto = `Entre na turma "${t.nome}" do APROVA TEGO: abra https://pepmh2.vercel.app/historico e use o código ${t.codigo}`;
     navigator.clipboard?.writeText(texto).then(() => { setCopiado(t.id); setTimeout(() => setCopiado(null), 2000); });
   }
 

@@ -206,11 +206,11 @@ async def _enviar_codigo(pool, usuario_id, nome: str, email: str) -> tuple[bool,
     primeiro = (nome or "").strip().split(" ")[0] or "olá"
     html = moldura(
         "Seu código de confirmação",
-        f"""<p>Olá, {primeiro}! Use o código abaixo para confirmar seu e-mail no MENTORIA_TEGO:</p>
+        f"""<p>Olá, {primeiro}! Use o código abaixo para confirmar seu e-mail no APROVA_TEGO:</p>
         <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#c73b82;text-align:center;margin:20px 0">{codigo}</p>
         <p>Ele vale por {CODIGO_VALIDADE_MIN} minutos. Se não foi você quem se cadastrou, ignore esta mensagem.</p>""",
     )
-    return await asyncio.to_thread(enviar_email, email, f"{codigo} é o seu código do MENTORIA_TEGO", html)
+    return await asyncio.to_thread(enviar_email, email, f"{codigo} é o seu código do APROVA_TEGO", html)
 
 
 def _avisar_admin_novo_cadastro(nome: str, email: str, role: str) -> None:
@@ -223,7 +223,7 @@ def _avisar_admin_novo_cadastro(nome: str, email: str, role: str) -> None:
         <p><a href="{FRONTEND_URL}/admin" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">
         Abrir o painel Admin</a></p>""",
     )
-    threading.Thread(target=enviar_email, args=(NOTIFY_EMAIL, f"[MENTORIA_TEGO] Novo cadastro: {nome}", html),
+    threading.Thread(target=enviar_email, args=(NOTIFY_EMAIL, f"[APROVA_TEGO] Novo cadastro: {nome}", html),
                      daemon=True).start()
 
 
@@ -375,7 +375,7 @@ async def me(usuario=Depends(get_usuario_atual)):
 # ---------------------------------------------------------------------------
 
 RP_ID     = os.getenv("WEBAUTHN_RP_ID", "pepmh2.vercel.app")
-RP_NAME   = os.getenv("WEBAUTHN_RP_NAME", "MENTORIA_TEGO")
+RP_NAME   = os.getenv("WEBAUTHN_RP_NAME", "APROVA_TEGO")
 WA_ORIGIN = os.getenv("WEBAUTHN_ORIGIN", "https://pepmh2.vercel.app")
 WA_TTL    = 90  # segundos
 

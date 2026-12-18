@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PEPMH2 — Ginecologia & Obstetrícia",
-    short_name: "PEPMH2",
-    description: "Sistema clínico GO com IA clínica (Gemini 2.0 Flash · Claude)",
+    name: "APROVA_TEGO — Use seu tempo a seu favor",
+    short_name: "APROVA_TEGO",
+    description: "Use seu tempo a seu favor. Preparação para o TEGO em Ginecologia e Obstetrícia",
     start_url: "/",
     display: "standalone",
     background_color: "#f4f6f9",

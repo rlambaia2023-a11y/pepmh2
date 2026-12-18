@@ -25,7 +25,7 @@ CLIENT_SECRET = os.getenv("GOOGLE_DRIVE_CLIENT_SECRET", "").strip()
 _dominio = os.getenv("RAILWAY_PUBLIC_DOMAIN", "backend-production-d6519479.up.railway.app")
 REDIRECT_URI = os.getenv("GOOGLE_DRIVE_REDIRECT") or f"https://{_dominio}/api/admin/backup/google/callback"
 ESCOPOS = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email openid"
-NOME_PASTA = os.getenv("GOOGLE_DRIVE_PASTA", "Backups MENTORIA TEGO")
+NOME_PASTA = os.getenv("GOOGLE_DRIVE_PASTA", "Backups APROVA TEGO")
 MANTER = int(os.getenv("GOOGLE_DRIVE_MANTER", "30") or 30)     # quantos backups guardar na pasta
 
 
@@ -140,8 +140,13 @@ async def _pasta(pool, at: str) -> str:
     h = {"Authorization": f"Bearer {at}"}
     pid = await _ler(pool, "gdrive_pasta_id")
     if pid:
-        r = await _http("GET", f"https://www.googleapis.com/drive/v3/files/{pid}", params={"fields": "id,trashed"}, headers=h, timeout=20)
+        r = await _http("GET", f"https://www.googleapis.com/drive/v3/files/{pid}", params={"fields": "id,name,trashed"}, headers=h, timeout=20)
         if r.status_code == 200 and not r.json().get("trashed"):
+            if r.json().get("name") != NOME_PASTA:   # sistema mudou de nome: renomeia a pasta que ele mesmo criou
+                try:
+                    await _http("PATCH", f"https://www.googleapis.com/drive/v3/files/{pid}", headers=h, timeout=20, json={"name": NOME_PASTA})
+                except Exception as exc:
+                    logger.warning("Não foi possível renomear a pasta do Drive: %s", exc)
             return pid
     r = await _http("POST", "https://www.googleapis.com/drive/v3/files", headers=h, timeout=20,
                    json={"name": NOME_PASTA, "mimeType": "application/vnd.google-apps.folder"})
@@ -156,7 +161,7 @@ async def enviar(pool, arquivo: bytes, nome: str) -> dict:
     pasta = await _pasta(pool, at)
     h = {"Authorization": f"Bearer {at}"}
     meta = json.dumps({"name": nome, "parents": [pasta]})
-    fronteira = "backup_mentoria_tego"
+    fronteira = "backup_aprova_tego"
     corpo = (f"--{fronteira}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
              f"--{fronteira}\r\nContent-Type: application/gzip\r\n\r\n").encode() + arquivo + f"\r\n--{fronteira}--".encode()
     r = await _http("POST", "https://www.googleapis.com/upload/drive/v3/files",

@@ -125,7 +125,7 @@ export default function MentoriaPage() {
       {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1a1a2e', margin: '0 0 .25rem' }}>
-          🎥 MENTORIA_TEGO
+          🎥 APROVA_TEGO
         </h1>
         <p style={{ fontSize: '.85rem', color: '#666', margin: 0 }}>
           Sala de videoconferência para preparação FEBRASGO · até 12 participantes
@@ -214,7 +214,7 @@ export default function MentoriaPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.75rem' }}>
               <div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: '#c73b82', marginBottom: '.25rem' }}>
-                  🏛️ Sala Principal — MENTORIA TEGO
+                  🏛️ Sala Principal — APROVA TEGO
                 </div>
                 <div style={{ fontSize: '.82rem', color: '#666' }}>
                   Sala permanente para mentoria em grupo · até 12 participantes
@@ -229,7 +229,7 @@ export default function MentoriaPage() {
                 )}
                 <button onClick={() => entrarSala(principal || {
                   sala_id: 'MentoriaTEGO-Principal-2026', jitsi_room_id: 'MentoriaTEGO-Principal-2026',
-                  url: 'https://meet.jit.si/MentoriaTEGO-Principal-2026', nome: 'Sala Principal — MENTORIA TEGO',
+                  url: 'https://meet.jit.si/MentoriaTEGO-Principal-2026', nome: 'Sala Principal — APROVA TEGO',
                   max_participantes: 12, principal: true, provedor: 'jitsi',
                 }, 'jitsi')}
                   style={{ background: principal?.url_meet ? '#fff' : '#c73b82', color: principal?.url_meet ? '#c73b82' : '#fff', border: '1.5px solid #c73b82', borderRadius: '.75rem', padding: '.6rem 1.1rem', fontWeight: 700, fontSize: '.88rem', cursor: 'pointer' }}>

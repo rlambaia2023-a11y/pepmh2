@@ -224,5 +224,5 @@ def gerar_mensagem_lembrete(
         f"{ig_txt}\n"
         f"👨‍⚕️ Dra./Dr. {nome_medico}\n\n"
         f"Para confirmar, responda SIM.\nPara cancelar, responda NÃO.\n\n"
-        f"PEPMH2 — MHCuidar"
+        f"APROVA_TEGO — MHCuidar"
     )

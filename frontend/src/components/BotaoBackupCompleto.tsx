@@ -15,7 +15,7 @@ export default function BotaoBackupCompleto({ onMsg }: Props) {
   async function fazerBackup() {
     const agora = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
-    const sugerido = `backup-completo-mentoria-tego-${agora.getFullYear()}-${p(agora.getMonth() + 1)}-${p(agora.getDate())}-${p(agora.getHours())}${p(agora.getMinutes())}.zip`;
+    const sugerido = `backup-completo-aprova-tego-${agora.getFullYear()}-${p(agora.getMonth() + 1)}-${p(agora.getDate())}-${p(agora.getHours())}${p(agora.getMinutes())}.zip`;
 
     // a janela de "Salvar como" precisa abrir logo no clique, antes de baixar
     let destino: Awaited<ReturnType<NonNullable<JanelaSalvar['showSaveFilePicker']>>> | null = null;

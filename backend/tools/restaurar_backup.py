@@ -1,8 +1,8 @@
 """
-Restaura um backup da MENTORIA TEGO (.json.gz, o .zip recebido por e-mail ou o .zip do botão Backup completo).
+Restaura um backup do APROVA TEGO (.json.gz, o .zip recebido por e-mail ou o .zip do botão Backup completo).
 
 Uso:
-    DATABASE_URL=postgresql://... python tools/restaurar_backup.py backup-mentoria-tego-AAAA-MM-DD-HHMM.json.gz
+    DATABASE_URL=postgresql://... python tools/restaurar_backup.py backup-aprova-tego-AAAA-MM-DD-HHMM.json.gz
     (acrescente --sim para pular a confirmação)
 
 O que faz: para cada tabela do arquivo que existe no banco, apaga o conteúdo atual e põe de volta o do backup,

@@ -1,5 +1,5 @@
 """
-Serviço de Teleconsulta PEPMH2
+Serviço de Teleconsulta APROVA_TEGO
 Suporta dois providers:
   - Jitsi (self-hosted ou meet.jit.si) — padrão, sem custo
   - Daily.co — WebRTC gerenciado, requer DAILY_API_KEY no .env
@@ -191,7 +191,7 @@ async def criar_sessao(
 
 
 def url_sala_paciente(base_url: str, link_token: str) -> str:
-    """URL que a paciente recebe — passa pelo waiting room do PEPMH2."""
+    """URL que a paciente recebe — passa pelo waiting room do APROVA_TEGO."""
     frontend = os.getenv("FRONTEND_URL", "http://localhost:3000")
     return f"{frontend}/teleconsulta/sala/{link_token}"
 
@@ -204,5 +204,5 @@ def gerar_mensagem_link(nome_pac: str, nome_medico: str, dt: datetime, link: str
         f"🔗 Acesse pelo link:\n{link}\n\n"
         f"O link é válido por {LINK_EXPIRACAO_HORAS} horas.\n"
         f"Acesse de um local tranquilo com boa internet.\n\n"
-        f"PEPMH2 · MHCuidar"
+        f"APROVA_TEGO · MHCuidar"
     )

@@ -40,7 +40,7 @@ export default function BackupPainel() {
     // volta da tela de autorização do Google
     const q = new URLSearchParams(window.location.search).get('drive');
     if (q) {
-      setMsg(q === 'ok' ? '✅ Google Drive conectado. Os backups diários vão para a pasta "Backups MENTORIA TEGO".'
+      setMsg(q === 'ok' ? '✅ Google Drive conectado. Os backups diários vão para a pasta "Backups APROVA TEGO".'
         : q === 'cancelado' ? '❌ A conexão com o Google Drive foi cancelada.' : '❌ Não foi possível conectar o Google Drive. Tente de novo.');
       window.history.replaceState(null, '', window.location.pathname);
     }
@@ -94,7 +94,7 @@ export default function BackupPainel() {
         const d = await r.json().catch(() => ({}));
         setMsg(`❌ ${d.detail || `Não foi possível gerar o backup (erro ${r.status}).`}`); return;
       }
-      const nome = r.headers.get('X-Backup-Nome') || `backup-mentoria-tego-${new Date().toISOString().slice(0, 10)}.json.gz`;
+      const nome = r.headers.get('X-Backup-Nome') || `backup-aprova-tego-${new Date().toISOString().slice(0, 10)}.json.gz`;
       const f = new File([await r.blob()], nome, { type: 'application/gzip' });
       setArquivo(f);
       setMsg(`✅ Backup pronto (${mb(f.size)}). Agora escolha onde salvar.`);
@@ -190,7 +190,7 @@ export default function BackupPainel() {
                 </ul>
               )}
               <p style={{ margin: '.5rem 0 0', color: '#666' }}>
-                Se aparece <b>Entregue</b> e mesmo assim não está na caixa de entrada, procure no Gmail em <b>Spam</b> e em <b>Todos os e-mails</b> pela palavra &quot;Backup MENTORIA&quot;.
+                Se aparece <b>Entregue</b> e mesmo assim não está na caixa de entrada, procure no Gmail em <b>Spam</b> e em <b>Todos os e-mails</b> pela palavra &quot;Backup APROVA&quot;.
               </p>
             </>
           )}
@@ -203,7 +203,7 @@ export default function BackupPainel() {
             <>
               <p style={{ margin: '0 0 .5rem', fontSize: '.83rem', color: '#333' }}>
                 ☁️ Google Drive conectado: <b>{drive.conta}</b>. A cópia diária também vai para a pasta
-                {' '}{drive.pasta_link ? <a href={drive.pasta_link} target="_blank" rel="noopener noreferrer" style={{ color: '#1a73e8' }}>Backups MENTORIA TEGO</a> : 'Backups MENTORIA TEGO'} (ficam os 30 mais recentes).
+                {' '}{drive.pasta_link ? <a href={drive.pasta_link} target="_blank" rel="noopener noreferrer" style={{ color: '#1a73e8' }}>Backups APROVA TEGO</a> : 'Backups APROVA TEGO'} (ficam os 30 mais recentes).
               </p>
               <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button onClick={enviarDrive} disabled={!!ocupado} style={btn('#1a73e8', !ocupado)}>

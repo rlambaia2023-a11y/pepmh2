@@ -114,7 +114,7 @@ export default function TeleconsultaPage() {
       {/* Navbar */}
       <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-slate-400 hover:text-white text-sm">← PEPMH2</Link>
+          <Link href="/" className="text-slate-400 hover:text-white text-sm">← APROVA_TEGO</Link>
           <span className="text-slate-600">|</span>
           <h1 className="text-white font-semibold">📹 Teleconsulta</h1>
         </div>

@@ -39,7 +39,7 @@ export default function Icon() {
             fontFamily: "sans-serif",
           }}
         >
-          PEPMH2
+          APROVA
         </div>
       </div>
     ),

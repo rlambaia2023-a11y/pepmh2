@@ -38,7 +38,7 @@ export default function AppleIcon() {
             fontFamily: "sans-serif",
           }}
         >
-          PEPMH2
+          APROVA
         </div>
       </div>
     ),

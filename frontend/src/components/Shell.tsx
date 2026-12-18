@@ -93,7 +93,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </button>
         <Link href="/" className="logo">
           <span className="mark">GO</span>
-          MENTORIA_TEGO
+          APROVA_TEGO
         </Link>
         <span className="sp" />
         {user ? (
@@ -112,7 +112,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         ) : (
           <span className="small hide-m" style={{ opacity: .75, fontWeight: 500 }}>
-            Ginecologia &amp; Obstetrícia
+            Use seu tempo a seu favor
           </span>
         )}
       </header>

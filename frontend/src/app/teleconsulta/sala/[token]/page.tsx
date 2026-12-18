@@ -191,7 +191,7 @@ export default function SalaPage() {
       {/* Barra superior */}
       <div className="bg-slate-800 border-b border-slate-700 px-4 py-2 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-white font-semibold text-sm">📹 PEPMH2 Teleconsulta</span>
+          <span className="text-white font-semibold text-sm">📹 APROVA_TEGO Teleconsulta</span>
           {fase === "chamada" && (
             <span className="flex items-center gap-1 text-green-400 text-xs">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
@@ -285,7 +285,7 @@ export default function SalaPage() {
                   <p className="text-slate-500 text-xs max-w-xs">A outra pessoa precisa tocar nessa mesma opção para vocês se encontrarem no Jitsi.</p>
                 </div>
               ) : (
-                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta PEPMH2" />
+                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta APROVA_TEGO" />
               )}
               {videoErro && <div className="absolute top-14 left-3 right-3 bg-amber-100 text-amber-900 text-sm rounded-lg p-2">{videoErro}</div>}
               {!linkMeet && <a href={jitsiUrl} target="_blank" rel="noreferrer"

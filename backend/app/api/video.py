@@ -40,7 +40,7 @@ async def _meet_principal() -> str | None:
 def _principal(meet: str | None) -> dict:
     return {
         "id": None, "sala_id": SALA_PRINCIPAL, "jitsi_room_id": SALA_PRINCIPAL,
-        "nome": "Sala Principal — MENTORIA TEGO", "max_participantes": 12, "ativa": True, "principal": True,
+        "nome": "Sala Principal — APROVA TEGO", "max_participantes": 12, "ativa": True, "principal": True,
         "url": meet or _JITSI_PRINCIPAL, "url_meet": meet, "url_jitsi": _JITSI_PRINCIPAL,
         "provedor": "google_meet" if meet else "jitsi",
     }

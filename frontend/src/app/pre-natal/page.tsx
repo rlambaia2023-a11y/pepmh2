@@ -50,7 +50,7 @@ export default function PreNatalPage() {
           <span className="text-3xl">🤰</span>
           <div>
             <h1 className="text-2xl font-bold text-pink-800">Pré-natal</h1>
-            <p className="text-pink-500 text-sm">PEPMH2 — Ginecologia e Obstetrícia</p>
+            <p className="text-pink-500 text-sm">APROVA_TEGO — Use seu tempo a seu favor</p>
           </div>
         </div>
 

@@ -94,8 +94,8 @@ app = FastAPI(
     docs_url="/docs" if _docs else None,
     redoc_url="/redoc" if _docs else None,
     openapi_url="/openapi.json" if _docs else None,
-    title="MENTORIA_TEGO API",
-    description="Backend da MENTORIA TEGO",
+    title="APROVA_TEGO API",
+    description="Backend do APROVA TEGO",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -133,4 +133,4 @@ app.include_router(pergunte_ia.router,  prefix="/api/pergunte-ia",  tags=["pergu
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "2.0.0", "app": "MENTORIA_TEGO"}
+    return {"status": "ok", "version": "2.0.0", "app": "APROVA_TEGO"}
