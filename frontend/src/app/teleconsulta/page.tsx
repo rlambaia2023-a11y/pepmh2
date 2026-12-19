@@ -105,20 +105,20 @@ export default function TeleconsultaPage() {
   return (
     <div className="min-h-screen bg-slate-900 text-white">
       {/* Navbar */}
-      <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
+      <nav className="bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-slate-300 hover:text-white text-sm">← Início</Link>
+          <Link href="/" className="text-slate-300 hover:text-white text-sm whitespace-nowrap">← Início</Link>
           <span className="text-slate-600">|</span>
-          <h1 className="text-white font-semibold">📹 Teleconsulta</h1>
+          <h1 className="text-white font-semibold whitespace-nowrap">📹 Teleconsulta</h1>
         </div>
         <span className="text-xs text-slate-500">WebRTC · LGPD-compliant</span>
       </nav>
 
-      <div className="max-w-4xl mx-auto p-5 space-y-5">
+      <div className="max-w-4xl mx-auto p-3 sm:p-5 space-y-5">
         {(erro || erroLista) && <div role="alert" className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro || erroLista}</div>}
         {/* Alerta: pacientes aguardando */}
         {aguardando.length > 0 && (
-          <div className="bg-orange-900/30 border border-orange-500/50 rounded-xl p-4 flex items-center justify-between">
+          <div className="bg-orange-900/30 border border-orange-500/50 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="text-orange-400 text-xl animate-pulse">🔔</span>
               <div>
@@ -190,9 +190,9 @@ export default function TeleconsultaPage() {
               const linkPac = `/teleconsulta/sala/${s.link_token}`;
 
               return (
-                <div key={s.id} className="px-5 py-4 flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-white font-medium truncate">{s.paciente}</div>
+                <div key={s.id} className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                  <div className="sm:flex-1 min-w-0">
+                    <div className="text-white font-medium break-words sm:truncate">{s.paciente}</div>
                     <div className="text-slate-400 text-xs mt-0.5">
                       {data} às {hora} · {s.provider}
                     </div>
@@ -202,7 +202,7 @@ export default function TeleconsultaPage() {
                     ● {st.label}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {/* Botão copiar link da paciente */}
                     <button
                       onClick={() => {

@@ -95,13 +95,13 @@ export function AgendaCalendario({
   return (
     <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-hidden">
       {/* Header da semana */}
-      <div className="flex items-center justify-between px-5 py-3 bg-slate-800 border-b border-slate-700">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-5 py-3 bg-slate-800 border-b border-slate-700">
+        <div className="flex items-center gap-1 sm:gap-3">
           <button onClick={() => irSemana(-1)}
             className="text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-700 transition-colors text-lg">
             ‹
           </button>
-          <span className="text-white font-medium text-sm" suppressHydrationWarning>
+          <span className="text-white font-medium text-sm whitespace-nowrap" suppressHydrationWarning>
             {dataBR(inicio)} – {dataBR(dias[6])}
           </span>
           <button onClick={() => irSemana(1)}
@@ -113,17 +113,17 @@ export function AgendaCalendario({
             Hoje
           </button>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 grow sm:grow-0">
           <span className="text-slate-400 text-xs">{totalSemana} consultas esta semana</span>
           <button onClick={() => abrirNovaConsulta()}
-            className="bg-pink-600 hover:bg-pink-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
+            className="bg-pink-600 hover:bg-pink-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors">
             + Agendar
           </button>
         </div>
       </div>
 
-      {/* Grid semanal */}
-      <div className="grid grid-cols-7 divide-x divide-slate-700">
+      {/* Semana: 7 colunas; no celular, um dia por linha */}
+      <div className="grid grid-cols-1 sm:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-700">
         {dias.map((dia, i) => {
           const isHoje = dia === hoje;
           const consultasDia = consultas
@@ -131,10 +131,10 @@ export function AgendaCalendario({
             .sort((a, b) => a.data_hora.localeCompare(b.data_hora));
 
           return (
-            <div key={i} className={`min-h-[320px] flex flex-col ${isHoje ? "bg-slate-800/50" : ""}`}>
+            <div key={i} className={`sm:min-h-[320px] min-w-0 flex sm:flex-col ${isHoje ? "bg-slate-800/50" : ""}`}>
               {/* Cabeçalho do dia */}
               <div title={dataBR(dia)}
-                className={`text-center py-2 border-b border-slate-700 cursor-pointer hover:bg-slate-700/40 transition-colors`}
+                className={`text-center w-14 shrink-0 sm:w-auto py-2 border-r sm:border-r-0 sm:border-b border-slate-700 cursor-pointer hover:bg-slate-700/40 transition-colors`}
                 onClick={() => abrirNovaConsulta(dia)}
               >
                 <div className="text-xs text-slate-500 uppercase" suppressHydrationWarning>
@@ -150,7 +150,7 @@ export function AgendaCalendario({
               </div>
 
               {/* Consultas do dia */}
-              <div className="flex-1 p-1 space-y-1 overflow-y-auto max-h-[280px]">
+              <div className="flex-1 min-w-0 p-1 space-y-1 sm:overflow-y-auto sm:max-h-[280px]">
                 {consultasDia.map((c) => (
                   <button
                     key={c.id}

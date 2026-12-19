@@ -90,7 +90,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 - **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Trocar a senha encerra as outras sessões. Ficaram de fora: registro das ações do admin e impedir exclusão de usuário com prontuário.
 - **(d) Menu, carregamento e nome TEGO AprovaIA.** Feita: destaque único no menu, um só "Sair", rodapé enxuto, esqueleto, reaproveitamento de dados, rótulos visíveis, estados vazios com cadastro da primeira paciente, nome novo nas telas, e-mails, backup e app instalado.
 
-Pendências conhecidas: no celular, o botão "+ Agendar" da Agenda sai cortado e as sessões da Teleconsulta ficam apertadas; criar teleconsulta não avisa horário passado ou ocupado.
+Pendências conhecidas: criar teleconsulta não avisa horário passado ou ocupado.
 
 ## Fase 2 (não iniciada; uma sessão por item, ordem a definir com o Harrison)
 

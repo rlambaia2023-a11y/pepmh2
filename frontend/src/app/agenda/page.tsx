@@ -35,18 +35,18 @@ export default function AgendaPage() {
   return (
     <div className="min-h-screen bg-slate-900 text-white">
       {/* Navbar */}
-      <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
+      <nav className="bg-slate-800 border-b border-slate-700 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-slate-300 hover:text-white text-sm">← Início</Link>
+          <Link href="/" className="text-slate-300 hover:text-white text-sm whitespace-nowrap">← Início</Link>
           <span className="text-slate-600">|</span>
-          <h1 className="text-white font-semibold">📅 Agenda GO</h1>
+          <h1 className="text-white font-semibold whitespace-nowrap">📅 Agenda GO</h1>
         </div>
         <div className="text-slate-400 text-xs" suppressHydrationWarning>
           {diaSemana(hoje)}, {dataBR(hoje)}
         </div>
       </nav>
 
-      <div className="p-5 space-y-5">
+      <div className="p-3 sm:p-5 space-y-5">
         {erro && <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro}</div>}
         <PrimeiraPaciente texto="Cadastre a primeira ficha e depois clique num horário do calendário para agendar." />
         {carregando ? <Esqueleto escuro cartoes={4} linhas={7} /> : (<>
