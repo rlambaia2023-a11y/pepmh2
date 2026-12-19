@@ -80,7 +80,7 @@ def _campos(req: PacienteReq) -> dict:
     if "nome" in d:
         d["nome"] = " ".join((d["nome"] or "").split())
         if len(d["nome"]) < 2:
-            raise HTTPException(400, "Informe o nome da paciente.")
+            raise HTTPException(400, "Informe o nome do aluno.")
     if d.get("data_nascimento"):
         try:
             nasc = date.fromisoformat(d["data_nascimento"])
@@ -94,11 +94,11 @@ def _campos(req: PacienteReq) -> dict:
         if not cpf_valido(d["cpf"]):
             raise HTTPException(400, "CPF inválido. Confira os números ou deixe em branco.")
     if d.get("email") and ("@" not in d["email"] or any(ch.isspace() for ch in d["email"])):
-        raise HTTPException(400, "E-mail da paciente inválido.")
+        raise HTTPException(400, "E-mail do aluno inválido.")
     return d
 
 
-CPF_REPETIDO = "Você já tem uma paciente cadastrada com este CPF."
+CPF_REPETIDO = "Você já tem um aluno cadastrado com este CPF."
 
 
 @router.get("/lista")
@@ -129,7 +129,7 @@ async def listar(busca: Optional[str] = None, arquivadas: bool = False, limite: 
 async def criar(req: PacienteReq, usuario=Depends(require_clinico)):
     d = _campos(req)
     if not d.get("nome"):
-        raise HTTPException(400, "Informe o nome da paciente.")
+        raise HTTPException(400, "Informe o nome do aluno.")
     pool = await _pool()
     cols = list(d)          # nomes vêm do modelo, nunca do texto enviado
     try:
@@ -148,7 +148,7 @@ async def ficha(paciente_id: UUID, usuario=Depends(require_clinico)):
     row = await pool.fetchrow(
         "SELECT * FROM pacientes_usuario WHERE id = $1 AND usuario_id = $2", paciente_id, usuario["id"])
     if not row:
-        raise HTTPException(404, "Paciente não encontrada.")
+        raise HTTPException(404, "Aluno não encontrado.")
     hist = await pool.fetch(
         """SELECT * FROM (
              SELECT 'prontuario' AS origem, id, created_at AS quando, tipo, LEFT(COALESCE(soap, texto_livre), 180) AS resumo
@@ -183,5 +183,5 @@ async def atualizar(paciente_id: UUID, req: PacienteAtualizar, usuario=Depends(r
     except asyncpg.UniqueViolationError:
         raise HTTPException(409, CPF_REPETIDO)
     if not row:
-        raise HTTPException(404, "Paciente não encontrada.")
+        raise HTTPException(404, "Aluno não encontrado.")
     return {"paciente": _saida(row)}

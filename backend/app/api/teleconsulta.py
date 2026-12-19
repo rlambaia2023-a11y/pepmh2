@@ -51,7 +51,7 @@ async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(require_
         raise HTTPException(400, "Data e hora inválidas.")
     pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome)
     if not pac_nome:
-        raise HTTPException(400, "Informe o nome da paciente.")
+        raise HTTPException(400, "Informe o nome do aluno.")
     try:
         row = await pool.fetchrow(
             """
@@ -116,7 +116,7 @@ async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(require_clinico
         raise HTTPException(503, "Banco indisponível")
     pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.nome_pac)
     if not pac_nome:
-        raise HTTPException(400, "Informe o nome da paciente.")
+        raise HTTPException(400, "Informe o nome do aluno.")
     link_meet = normalizar_link_meet(req.link_meet)
     try:
         dt = ler_instante(req.agendada_para) if req.agendada_para else None
@@ -232,7 +232,7 @@ async def admitir_paciente(req: AdmitirReq, usuario=Depends(require_clinico)):
     row = await _atendimento_do_medico(pool, req.teleconsulta_id, usuario)
     await pool.execute(
         "UPDATE atendimentos_teleconsulta SET status = 'em_andamento', atualizado_em = NOW() WHERE id = $1", row["id"])
-    return {"status": "admitida", "mensagem": "Paciente admitida. Iniciando conexão..."}
+    return {"status": "admitida", "mensagem": "Aluno admitido. Iniciando conexão..."}
 
 
 # ── ATUALIZAR STATUS ──────────────────────────────────────────────────────────

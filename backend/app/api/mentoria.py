@@ -1,5 +1,5 @@
 """
-TEGO AprovaIA — Registro de aulas e assuntos por usuário.
+APROVA_TEGO — Registro de aulas e assuntos por usuário.
 """
 import logging
 from datetime import datetime

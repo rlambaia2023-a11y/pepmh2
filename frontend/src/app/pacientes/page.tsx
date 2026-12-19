@@ -48,18 +48,18 @@ export default function PacientesPage() {
       <div className="max-w-5xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">Pacientes</h1>
+            <h1 className="text-2xl font-bold text-slate-800">Alunos</h1>
             <p className="text-slate-500 text-sm">Outros usuários do sistema não veem as fichas que você cadastrar.</p>
           </div>
           <button onClick={() => setModal({ paciente: null })}
-            className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ Nova paciente</button>
+            className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ Novo aluno</button>
         </div>
 
         {(erro || erroLista) && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro || erroLista}</div>}
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
           <div className="flex items-end gap-4 flex-wrap">
-            <Campo rotulo="Buscar pacientes" className="flex-1 min-w-[220px]">
+            <Campo rotulo="Buscar alunos" className="flex-1 min-w-[220px]">
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF ou telefone"
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
             </Campo>
@@ -70,7 +70,7 @@ export default function PacientesPage() {
           {carregando && <Esqueleto linhas={5} />}
           {lista?.length === 0 && !erroLista && (
             <p className="text-sm text-slate-500 py-4 text-center">
-              {busca.trim() ? "Nenhuma paciente encontrada com essa busca." : arquivadas ? "Nenhuma ficha arquivada." : "Nenhuma paciente cadastrada. Comece por “Nova paciente”."}
+              {busca.trim() ? "Nenhum aluno encontrado com essa busca." : arquivadas ? "Nenhuma ficha arquivada." : "Nenhum aluno cadastrado. Comece por “Novo aluno”."}
             </p>
           )}
           {lista?.map((x) => (

@@ -1,6 +1,7 @@
 'use client';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { LogoBranca } from '@/components/Marca';
 import Rodape from '@/components/Rodape';
 import { ativarBiometria, credencialLocal, loginWithBiometric, waSupported } from '@/lib/biometria';
 
@@ -284,18 +285,7 @@ function LoginContent() {
     <div style={outer}>
       <div style={card}>
         {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: '#c73b82', borderRadius: '12px', marginBottom: '.6rem' }}>
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="white" opacity="0.3"/>
-              <path d="M12 3C7.03 3 3 7.03 3 12s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm1 13h-2v-6h2v6zm0-8h-2V6h2v2z" fill="white"/>
-            </svg>
-          </div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e293b', margin: '0 0 .2rem' }}>TEGO AprovaIA</h1>
-          <p style={{ fontSize: '.78rem', color: '#94a3b8', margin: 0 }}>
-            Use seu tempo a seu favor
-          </p>
-        </div>
+        <h1 style={{ margin: '0 0 1.25rem' }}><LogoBranca /></h1>
 
         {/* Tabs */}
         <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '10px', padding: '4px', marginBottom: '1.5rem' }}>

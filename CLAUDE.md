@@ -1,7 +1,7 @@
-# pepmh2 (TEGO AprovaIA) — instruções para o Claude Code
+# pepmh2 (APROVA_TEGO) — instruções para o Claude Code
 
 Sistema de preparação para o TEGO (ginecologia e obstetrícia), com mentoria e módulos clínicos. Dono: Harrison Costa.
-Nome do produto: **TEGO AprovaIA** (antes APROVA_TEGO e MENTORIA_TEGO). Domínio, projetos na Vercel/Railway e tabelas seguem com os nomes antigos.
+Nome do produto: **APROVA_TEGO**, slogan "Use seu tempo a seu favor" (por pouco tempo foi TEGO AprovaIA; antes, MENTORIA_TEGO). Domínio, projetos na Vercel/Railway e tabelas seguem com os nomes antigos.
 Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 
 ## Regras permanentes
@@ -10,11 +10,26 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 - **IA do produto: só Gemini**, nunca OpenAI. Claude Code é ferramenta de desenvolvimento, não IA do produto.
 - Não pedir nem colar senha, chave, token ou código no chat. Segredos ficam nas variáveis do serviço e no cofre.
 - Não gastar, não criar nova exposição pública, não parar nem apagar serviço em produção sem aprovação explícita do Harrison.
-- Dado de saúde: nada de paciente real em teste. Só dado fictício claramente marcado, de preferência fora de produção.
+- Dado de saúde: nada de aluno ou paciente real em teste. Só dado fictício claramente marcado, de preferência fora de produção.
 - Aluno e mentor não veem nada clínico. A permissão é no servidor (`require_clinico` em `api/auth.py`: só `admin` e `professor`), não só escondendo botão na tela. Rota clínica nova usa essa trava; `tests/e2e_pacientes.py` confere todas.
 - Uma tarefa por sessão: plano curto, implementar, testar com números reais, mostrar as telas e aguardar aprovação para publicar.
 - Commit pequeno e descritivo em português ao fim de cada tarefa aprovada. **Push só com aprovação explícita do Harrison: push na main publica sozinho.**
 - Se algo falhar duas vezes do mesmo jeito, pare e relate o erro.
+
+## Marca (logo oficial aprovada pelo Harrison em 19/12/2026)
+
+Não redesenhar nem gerar outra logo. Originais em `frontend/public/assets/`; na tela, usar os componentes de `components/Marca.tsx`, que só recortam a margem do PNG.
+
+| Arquivo | Onde é usado |
+|---|---|
+| `logo-aprova-tego-fundo-branco.png` | `LogoBranca`: cartão de login. Já traz nome e slogan, não repetir em texto |
+| `logo-aprova-tego-fundo-magenta.png` | `LogoMagenta`: rodapé do login e da sala de teleconsulta (`Rodape.tsx`) e "Sobre" em Meus dados |
+| `icone-aprova-tego-magenta.png` | `MarcaIcone`: topo, ao lado do nome. Origem de `app/favicon.ico`, `app/icon.png`, `app/apple-icon.png` e `public/icons/aprova-tego-{192,512,maskable-512}.png` (manifest) |
+
+Cores: magenta `#C73B82`, gradiente `#C3397F` a `#8E1C5C`, slate `#1E293B`, secundário `#94A3B8`.
+`/assets/` e `/icons/` são públicos no `middleware.ts`: sem isso a logo não abre no login. O service worker guarda `/icons/` sem revalidar: ícone novo, nome de arquivo novo.
+
+**Termo na tela: ALUNO, nunca "paciente"** (é um sistema de ensino). Só o texto visível mudou: rota `/pacientes`, tabelas, campos da API, nomes no código e prompts clínicos da IA seguem com "paciente". A ficha de aluno (`pacientes_usuario`) não é a conta de usuário com perfil Aluno: são cadastros separados.
 
 ## Como trabalhar gastando pouco crédito
 
@@ -57,7 +72,7 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 
 As telas chamam `/api/...` no Next, que repassa ao backend por `frontend/src/lib/proxy.ts`.
 
-**Paciente:** a ficha fica em `pacientes_usuario` e cada profissional só vê as próprias (nem o admin vê as dos outros). Prontuário, Agenda, Pré-natal e Teleconsulta gravam `paciente_id` (opcional) junto com `paciente_nome`; use `services/pacientes.py:resolver_paciente`, que confere o dono da ficha. Na tela, o seletor é `components/pacientes/PacienteBusca.tsx`. Ficha não se apaga: arquiva.
+**Aluno (no código, "paciente"):** a ficha fica em `pacientes_usuario` e cada profissional só vê as próprias (nem o admin vê as dos outros). Prontuário, Agenda, Pré-natal e Teleconsulta gravam `paciente_id` (opcional) junto com `paciente_nome`; use `services/pacientes.py:resolver_paciente`, que confere o dono da ficha. Na tela, o seletor é `components/pacientes/PacienteBusca.tsx`. Ficha não se apaga: arquiva.
 **Tabelas antigas sem uso:** `pacientes`, `prontuarios`, `gestacoes`, `consultas_prenatal`, `exames_prenatal`, `ultrassonografias`, `rastreamento_pe` e afins dependem de `medicos` (modelo Supabase antigo). `gestacoes_usuario` existe no modelo atual, mas nenhum código a usa.
 
 **Datas:** na tela, sempre dd/mm/aaaa, 24h e horário de Brasília; na API e no banco, sempre ISO. Tela usa `lib/datas.ts` e `components/CampoData.tsx` (`CampoData`, `CampoHora`), nunca `<input type="date">` nem `toLocaleString`; backend usa `services/datas.py` (`hoje_br`), nunca `date.today()`. `npm test` em `frontend/` confere.
@@ -88,7 +103,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 - **(a) Cadastro de paciente, bloqueio clínico e IA só com Gemini.** Feita. Falta remover `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` da Railway (o código não usa mais).
 - **(b) Datas pt-BR + Exames do Pré-natal.** Feita. Exame exige ficha de paciente; `gestacoes_usuario` segue sem uso.
 - **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Trocar a senha encerra as outras sessões. Ficaram de fora: registro das ações do admin e impedir exclusão de usuário com prontuário.
-- **(d) Menu, carregamento e nome TEGO AprovaIA.** Feita: destaque único no menu, um só "Sair", rodapé enxuto, esqueleto, reaproveitamento de dados, rótulos visíveis, estados vazios com cadastro da primeira paciente, nome novo nas telas, e-mails, backup e app instalado.
+- **(d) Menu, carregamento e nome (na época, TEGO AprovaIA).** Feita: destaque único no menu, um só "Sair", rodapé enxuto, esqueleto, reaproveitamento de dados, rótulos visíveis, estados vazios com cadastro da primeira paciente, nome novo nas telas, e-mails, backup e app instalado.
 
 Pendências conhecidas: criar teleconsulta não avisa horário passado ou ocupado.
 

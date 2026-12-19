@@ -80,19 +80,16 @@ h3 { font-size: .98rem; font-weight: 700; }
   text-decoration: none;
 }
 
+/* Ícone oficial: o PNG tem borda branca, cortada aqui; o contorno claro destaca do topo magenta */
 .topbar .logo .mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: #fff;
-  color: var(--brand);
-  display: grid;
-  place-items: center;
-  font-size: .75rem;
-  font-weight: 800;
-  letter-spacing: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  overflow: hidden;
   flex: none;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,.9);
 }
+.topbar .logo .mark img { width: 100%; height: 100%; max-width: none; transform: scale(1.14); }
 
 .topbar .logo-txt { display: flex; flex-direction: column; line-height: 1.15; }
 .topbar .logo-txt small { font-size: .68rem; font-weight: 500; letter-spacing: 0; white-space: nowrap; }

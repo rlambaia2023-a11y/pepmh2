@@ -64,7 +64,7 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
       <h2 className="font-semibold text-slate-700 text-lg">📋 Consulta Pré-natal</h2>
 
       <div>
-        <label htmlFor="pn-paciente" className="block text-xs text-slate-500 mb-1">Paciente</label>
+        <label htmlFor="pn-paciente" className="block text-xs text-slate-500 mb-1">Aluno</label>
         <PacienteBusca id="pn-paciente" value={paciente} onChange={setPaciente} />
       </div>
 

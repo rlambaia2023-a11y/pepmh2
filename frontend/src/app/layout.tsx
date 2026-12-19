@@ -11,15 +11,15 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "TEGO AprovaIA — Use seu tempo a seu favor",
+  title: "APROVA_TEGO — Use seu tempo a seu favor",
   description: "Use seu tempo a seu favor. Preparação para o TEGO em Ginecologia e Obstetrícia",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "TEGO AprovaIA",
+    title: "APROVA_TEGO",
   },
-  applicationName: "TEGO AprovaIA",
+  applicationName: "APROVA_TEGO",
   keywords: ["ginecologia", "obstetrícia", "pré-natal", "TEGO", "FEBRASGO", "mentoria", "IA clínica"],
 };
 
@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="TEGO AprovaIA" />
+        <meta name="apple-mobile-web-app-title" content="APROVA_TEGO" />
       </head>
       <body>
         <Shell>{children}</Shell>

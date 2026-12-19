@@ -42,7 +42,7 @@ export default function SalaPage() {
 
   // URL do Jitsi — em produção vem do backend via /api/teleconsulta/espera
   const jitsiRoom = `pepmh2-${token?.slice(0, 12)}`;
-  const jitsiUrl = `https://meet.jit.si/${jitsiRoom}#userInfo.displayName="${isMedico ? "Médico" : "Paciente"}"&config.startWithAudioMuted=false&config.startWithVideoMuted=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_BRAND_WATERMARK=false&interfaceConfig.DEFAULT_REMOTE_DISPLAY_NAME=Paciente`;
+  const jitsiUrl = `https://meet.jit.si/${jitsiRoom}#userInfo.displayName="${isMedico ? "Médico" : "Aluno"}"&config.startWithAudioMuted=false&config.startWithVideoMuted=false&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_BRAND_WATERMARK=false&interfaceConfig.DEFAULT_REMOTE_DISPLAY_NAME=Paciente`;
 
   // Videochamada pela API oficial do Jitsi: assim microfone, câmera e chat controlam a chamada de verdade
   useEffect(() => {
@@ -55,9 +55,9 @@ export default function SalaPage() {
         roomName: jitsiRoom,
         parentNode: jitsiBoxRef.current,
         width: "100%", height: "100%",
-        userInfo: { displayName: isMedico ? "Médico" : "Paciente" },
+        userInfo: { displayName: isMedico ? "Médico" : "Aluno" },
         configOverwrite: { startWithAudioMuted: false, startWithVideoMuted: false, prejoinPageEnabled: false },
-        interfaceConfigOverwrite: { SHOW_JITSI_WATERMARK: false, SHOW_BRAND_WATERMARK: false, DEFAULT_REMOTE_DISPLAY_NAME: isMedico ? "Paciente" : "Médico" },
+        interfaceConfigOverwrite: { SHOW_JITSI_WATERMARK: false, SHOW_BRAND_WATERMARK: false, DEFAULT_REMOTE_DISPLAY_NAME: isMedico ? "Aluno" : "Médico" },
       });
       jitsiApiRef.current = api;
       api.addListener("audioMuteStatusChanged", (e: any) => setMicAtivo(!e.muted));
@@ -83,14 +83,14 @@ export default function SalaPage() {
   useEffect(() => {
     if (isMedico) {
       setTimeout(() => {
-        setChat((c) => [...c, { role: "sistema", texto: "Sala aberta. Aguardando paciente...", ts: new Date().toISOString() }]);
+        setChat((c) => [...c, { role: "sistema", texto: "Sala aberta. Aguardando aluno...", ts: new Date().toISOString() }]);
       }, 800);
     } else {
       setChat((c) => [...c, { role: "sistema", texto: "Você está na sala de espera. O médico será notificado.", ts: new Date().toISOString() }]);
       // Avisa o consultório que a paciente chegou (e confere se o link vale)
       fetch("/api/teleconsulta/espera/entrar", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ link_token: token, nome_pac: "Paciente" }),
+        body: JSON.stringify({ link_token: token, nome_pac: "Aluno" }),
       }).then(async (r) => {
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
@@ -195,7 +195,7 @@ export default function SalaPage() {
       <div className="bg-slate-800 border-b border-slate-700 px-4 py-2 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3">
           <span className="text-white font-semibold text-sm">
-            📹 TEGO AprovaIA · Teleconsulta
+            📹 APROVA_TEGO · Teleconsulta
             <small className="block text-slate-300 font-normal text-xs">{SLOGAN}</small>
           </span>
           {fase === "chamada" && (
@@ -256,7 +256,7 @@ export default function SalaPage() {
                   <div className="bg-slate-800 rounded-xl border border-slate-700 p-4 text-sm text-slate-300">
                     Token: <span className="text-indigo-400 font-mono">{token?.slice(0, 12)}…</span>
                   </div>
-                  <p className="text-slate-400 text-xs">Compartilhe o link com a paciente e aguarde ela entrar.</p>
+                  <p className="text-slate-400 text-xs">Compartilhe o link com o aluno e aguarde a entrada.</p>
                 </div>
               )}
               <button
@@ -291,7 +291,7 @@ export default function SalaPage() {
                   <p className="text-slate-500 text-xs max-w-xs">A outra pessoa precisa tocar nessa mesma opção para vocês se encontrarem no Jitsi.</p>
                 </div>
               ) : (
-                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta TEGO AprovaIA" />
+                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta APROVA_TEGO" />
               )}
               {videoErro && <div className="absolute top-14 left-3 right-3 bg-amber-100 text-amber-900 text-sm rounded-lg p-2">{videoErro}</div>}
               {!linkMeet && <a href={jitsiUrl} target="_blank" rel="noreferrer"

@@ -17,12 +17,12 @@ export function PrimeiraPaciente({ texto }: { texto: string }) {
   }, [vazia, recarregar]);
   if (!vazia) return null;
   return (
-    <section className="primeira" aria-label="Primeira paciente">
+    <section className="primeira" aria-label="Primeiro aluno">
       <div>
-        <strong>Nenhuma paciente na sua lista</strong>
+        <strong>Nenhum aluno na sua lista</strong>
         <p>{texto}</p>
       </div>
-      <button className="btn primary" onClick={() => setAberto(true)}>Cadastrar primeira paciente</button>
+      <button className="btn primary" onClick={() => setAberto(true)}>Cadastrar primeiro aluno</button>
       {aberto && <PacienteModal onFechar={() => setAberto(false)} onSalva={() => { setAberto(false); recarregar(); }} />}
     </section>
   );

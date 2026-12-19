@@ -63,7 +63,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
       <h2 className="font-semibold text-slate-700 text-lg">📋 Relato Clínico</h2>
 
       <div>
-        <label htmlFor="pront-paciente" className="block text-sm font-medium text-slate-600 mb-1">Paciente</label>
+        <label htmlFor="pront-paciente" className="block text-sm font-medium text-slate-600 mb-1">Aluno</label>
         <PacienteBusca id="pront-paciente" value={paciente} onChange={setPaciente} />
       </div>
 
@@ -94,7 +94,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           rows={8}
-          placeholder="Ex: Paciente 28 anos, G1P0, 32 semanas de gestação. Queixa de cefaleia e edema de membros inferiores há 3 dias. PA 150/95 mmHg, proteinúria ++..."
+          placeholder="Ex: 28 anos, G1P0, 32 semanas de gestação. Queixa de cefaleia e edema de membros inferiores há 3 dias. PA 150/95 mmHg, proteinúria ++..."
           className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
         />
       </div>
@@ -106,7 +106,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
           onClick={() => setMostrarHistorico(!mostrarHistorico)}
           className="text-sm text-indigo-600 hover:underline"
         >
-          {mostrarHistorico ? "▲ Ocultar" : "▼ Adicionar"} dados da paciente
+          {mostrarHistorico ? "▲ Ocultar" : "▼ Adicionar"} dados do aluno
         </button>
 
         {mostrarHistorico && (

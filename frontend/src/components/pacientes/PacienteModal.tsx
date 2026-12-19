@@ -46,10 +46,10 @@ export function PacienteModal({ paciente, onFechar, onSalva }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Ficha da paciente">
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Ficha do aluno">
       <form onSubmit={salvar} className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-slate-800 text-lg">{paciente ? "Editar paciente" : "Nova paciente"}</h2>
+          <h2 className="font-semibold text-slate-800 text-lg">{paciente ? "Editar aluno" : "Novo aluno"}</h2>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="text-slate-400 hover:text-slate-700 text-2xl">×</button>
         </div>
 

@@ -27,9 +27,9 @@ async def resolver_paciente(pool, usuario_id, paciente_id: Optional[str],
     try:
         pid = UUID(str(paciente_id))
     except ValueError:
-        raise HTTPException(400, "Paciente inválida.")
+        raise HTTPException(400, "Aluno inválido.")
     cadastro = await pool.fetchval(
         "SELECT nome FROM pacientes_usuario WHERE id = $1 AND usuario_id = $2", pid, usuario_id)
     if cadastro is None:
-        raise HTTPException(404, "Paciente não encontrada no seu cadastro.")
+        raise HTTPException(404, "Aluno não encontrado no seu cadastro.")
     return pid, cadastro

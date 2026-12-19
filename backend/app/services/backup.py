@@ -1,12 +1,12 @@
 """
-Backup do banco do TEGO AprovaIA, sem depender do plano pago do Railway.
+Backup do banco do APROVA_TEGO, sem depender do plano pago do Railway.
 
 - gerar_backup(): copia todas as tabelas do schema public para um arquivo .json.gz
   (o próprio Postgres gera o JSON de cada tabela, e a restauração usa json_populate_recordset,
   então os tipos voltam iguais).
 - Cópia automática diária: às 03:00 (horário de Brasília) o servidor gera o backup e manda
   por e-mail, anexado, para BACKUP_EMAIL (padrão: o e-mail master).
-- Se o Google Drive estiver conectado no painel, a cópia diária também vai para a pasta "Backups TEGO AprovaIA".
+- Se o Google Drive estiver conectado no painel, a cópia diária também vai para a pasta "Backups APROVA_TEGO".
 - O master também baixa o arquivo pelo painel e salva onde quiser (Google Drive, computador).
 - Restauração: backend/tools/restaurar_backup.py
 """
@@ -53,7 +53,7 @@ async def gerar_backup(pool) -> tuple[bytes, dict]:
                 n = await con.fetchval(f'SELECT count(*) FROM public."{t}"')
                 resumo[t] = n
                 partes.append(f'{json.dumps(t)}:{dados}')
-    cab = {"sistema": "TEGO AprovaIA", "versao": 1,
+    cab = {"sistema": "APROVA_TEGO", "versao": 1,
            "gerado_em": datetime.now(FUSO).isoformat(), "linhas": resumo}
     corpo = '{"cabecalho":' + json.dumps(cab, ensure_ascii=False) + ',"tabelas":{' + ",".join(partes) + "}}"
     return gzip.compress(corpo.encode("utf-8"), compresslevel=9), cab
@@ -76,7 +76,7 @@ def _enviar_com_anexo(para: str, arquivo: bytes, nome: str, cab: dict) -> tuple[
     total = sum(cab["linhas"].values())
     mb = len(arquivo) / 1024 / 1024
     if len(arquivo) <= LIMITE_ANEXO:
-        texto = (f"<p>Segue o backup automático do TEGO AprovaIA de {cab['gerado_em'][:16].replace('T', ' ')}.</p>"
+        texto = (f"<p>Segue o backup automático do APROVA_TEGO de {cab['gerado_em'][:16].replace('T', ' ')}.</p>"
                  f"<p>{len(cab['linhas'])} tabelas, {total} registros, {mb:.1f} MB.</p>"
                  "<p>Guarde este arquivo no Google Drive (abra o anexo e escolha <b>Salvar no Drive</b>). "
                  "Ele contém dados pessoais dos usuários: não encaminhe para outras pessoas.</p>")
@@ -92,8 +92,8 @@ def _enviar_com_anexo(para: str, arquivo: bytes, nome: str, cab: dict) -> tuple[
     try:
         r = httpx.post("https://api.brevo.com/v3/smtp/email",
                        headers={"api-key": chave, "Content-Type": "application/json", "accept": "application/json"},
-                       json={"sender": {"name": "TEGO AprovaIA", "email": remetente}, "to": [{"email": para}],
-                             "subject": f"Backup TEGO AprovaIA {cab['gerado_em'][:10]}", "htmlContent": texto,
+                       json={"sender": {"name": "APROVA_TEGO", "email": remetente}, "to": [{"email": para}],
+                             "subject": f"Backup APROVA_TEGO {cab['gerado_em'][:10]}", "htmlContent": texto,
                              **({"attachment": anexos} if anexos else {})},
                        timeout=httpx.Timeout(60.0, connect=10.0))
         if r.status_code in (200, 201, 202):
@@ -168,7 +168,7 @@ async def rotina_diaria(get_pool) -> None:
 
 
 # ── Backup completo para guardar no computador (.zip) ───────────────────────
-LEIA_ME = """BACKUP COMPLETO — TEGO AprovaIA
+LEIA_ME = """BACKUP COMPLETO — APROVA_TEGO
 Gerado em: {quando}
 
 O que tem aqui
@@ -199,7 +199,7 @@ async def gerar_backup_completo(pool) -> tuple[bytes, str, dict]:
     nomes_config = sorted(k for k in os.environ
                           if k.isupper() and not k.startswith(("RAILWAY_", "PYTHON", "PATH", "HOME", "HOSTNAME", "LANG", "GPG_", "PORT")))
     sistema = {
-        "sistema": "TEGO AprovaIA", "gerado_em": quando.isoformat(),
+        "sistema": "APROVA_TEGO", "gerado_em": quando.isoformat(),
         "versao_codigo": os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:7] or os.getenv("BUILD_VERSION", ""),
         "linhas_por_tabela": cab["linhas"], "total_registros": sum(cab["linhas"].values()),
         "configuracoes_do_servidor": nomes_config,

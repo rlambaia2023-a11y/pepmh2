@@ -282,7 +282,7 @@ export default function AdminPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '.75rem' }}>
         <div>
           <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1a1a2e', margin: '0 0 .2rem' }}>
-            ⚙️ Painel Admin — TEGO AprovaIA
+            ⚙️ Painel Admin — APROVA_TEGO
           </h1>
           <p style={{ fontSize: '.82rem', color: '#888', margin: 0 }}>
             Gestão de alunos, profissionais e mentores

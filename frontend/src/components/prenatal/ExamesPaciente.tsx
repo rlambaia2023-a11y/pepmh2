@@ -66,7 +66,7 @@ export function ExamesPaciente() {
     <div className="bg-white rounded-2xl border border-pink-100 p-5 space-y-4">
       <div className="flex items-end gap-3 flex-wrap">
         <div className="flex-1 min-w-[240px]">
-          <label htmlFor="ex-paciente" className={labelCls}>Paciente</label>
+          <label htmlFor="ex-paciente" className={labelCls}>Aluno</label>
           <PacienteBusca id="ex-paciente" value={paciente} onChange={setPaciente} />
         </div>
         {pid && !form && (
@@ -74,7 +74,7 @@ export function ExamesPaciente() {
             className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ Registrar exame</button>
         )}
       </div>
-      {!pid && <p className="text-sm text-slate-500">Escolha uma paciente cadastrada para ver e registrar os exames. Se ela ainda não tem ficha, cadastre pela própria busca.</p>}
+      {!pid && <p className="text-sm text-slate-500">Escolha um aluno cadastrado para ver e registrar os exames. Se ainda não tem ficha, cadastre pela própria busca.</p>}
 
       {form && (
         <form onSubmit={salvar} className="bg-pink-50/50 border border-pink-100 rounded-xl p-4 space-y-3">
@@ -115,7 +115,7 @@ export function ExamesPaciente() {
 
       {erro && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro}</div>}
       {pid && exames === null && !erro && <Esqueleto linhas={2} />}
-      {exames?.length === 0 && !form && <p className="text-sm text-slate-500">Nenhum exame registrado para esta paciente.</p>}
+      {exames?.length === 0 && !form && <p className="text-sm text-slate-500">Nenhum exame registrado para este aluno.</p>}
 
       {!!exames?.length && (
         <ul className="divide-y divide-slate-100" aria-label="Exames registrados">

@@ -76,14 +76,14 @@ export function PacienteBusca({ id, value, onChange, escuro, placeholder = "Busq
   return (
     <div ref={caixa} className="relative">
       <input id={id} value={value.nome} maxLength={200} placeholder={placeholder} autoComplete="off"
-        role="combobox" aria-expanded={aberto} aria-controls={listaId} aria-label="Paciente"
+        role="combobox" aria-expanded={aberto} aria-controls={listaId} aria-label="Aluno"
         aria-activedescendant={ativo >= 0 ? `${listaId}-${ativo}` : undefined}
         onFocus={() => setAberto(true)} onKeyDown={tecla}
         onChange={(e) => { onChange({ id: null, nome: e.target.value }); setAberto(true); }}
         className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400 ${c.input}`} />
 
       {value.id
-        ? <p className={`text-xs mt-1 ${c.ok}`}>✓ Ligada à ficha da paciente</p>
+        ? <p className={`text-xs mt-1 ${c.ok}`}>✓ Ligada à ficha do aluno</p>
         : nome && !aberto && <p className={`text-xs mt-1 ${c.fraco}`}>Sem ficha: só o nome será gravado.</p>}
 
       {aberto && !value.id && (
@@ -103,7 +103,7 @@ export function PacienteBusca({ id, value, onChange, escuro, placeholder = "Busq
           </ul>
           {!lista.length && !erro && (
             <p className={`px-3 py-2 text-xs ${c.fraco}`}>
-              {buscando ? "Buscando…" : nome ? "Nenhuma paciente encontrada." : "Nenhuma paciente cadastrada ainda."}
+              {buscando ? "Buscando…" : nome ? "Nenhum aluno encontrado." : "Nenhum aluno cadastrado ainda."}
             </p>
           )}
           {erro && <p className="px-3 py-2 text-xs text-red-500">{erro}</p>}

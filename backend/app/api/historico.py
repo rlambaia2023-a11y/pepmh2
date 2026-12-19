@@ -1,5 +1,5 @@
 """
-TEGO AprovaIA — Histórico do aluno, do professor e do mentor.
+APROVA_TEGO — Histórico do aluno, do professor e do mentor.
 
 GET  /api/historico/me                      histórico de quem está logado (todos os perfis)
 GET  /api/historico/alunos                  lista de alunos com indicadores (professor/mentor/admin)

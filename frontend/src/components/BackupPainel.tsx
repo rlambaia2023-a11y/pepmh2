@@ -41,7 +41,7 @@ export default function BackupPainel() {
     // volta da tela de autorização do Google
     const q = new URLSearchParams(window.location.search).get('drive');
     if (q) {
-      setMsg(q === 'ok' ? '✅ Google Drive conectado. Os backups diários vão para a pasta "Backups TEGO AprovaIA".'
+      setMsg(q === 'ok' ? '✅ Google Drive conectado. Os backups diários vão para a pasta "Backups APROVA_TEGO".'
         : q === 'cancelado' ? '❌ A conexão com o Google Drive foi cancelada.' : '❌ Não foi possível conectar o Google Drive. Tente de novo.');
       window.history.replaceState(null, '', window.location.pathname);
     }
@@ -204,7 +204,7 @@ export default function BackupPainel() {
             <>
               <p style={{ margin: '0 0 .5rem', fontSize: '.83rem', color: '#333' }}>
                 ☁️ Google Drive conectado: <b>{drive.conta}</b>. A cópia diária também vai para a pasta
-                {' '}{drive.pasta_link ? <a href={drive.pasta_link} target="_blank" rel="noopener noreferrer" style={{ color: '#1a73e8' }}>Backups TEGO AprovaIA</a> : 'Backups TEGO AprovaIA'} (ficam os 30 mais recentes).
+                {' '}{drive.pasta_link ? <a href={drive.pasta_link} target="_blank" rel="noopener noreferrer" style={{ color: '#1a73e8' }}>Backups APROVA_TEGO</a> : 'Backups APROVA_TEGO'} (ficam os 30 mais recentes).
               </p>
               <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button onClick={enviarDrive} disabled={!!ocupado} style={btn('#1a73e8', !ocupado)}>

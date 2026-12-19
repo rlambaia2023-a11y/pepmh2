@@ -104,7 +104,7 @@ export default function ProntuarioPage() {
                   className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium">
                   {salvo ? "Salvo no prontuário ✓" : salvando ? "Salvando…" : "💾 Salvar no prontuário"}
                 </button>
-                <span className="text-xs text-slate-700">Paciente: <b>{ultimo?.paciente.nome.trim() || "não identificada"}</b></span>
+                <span className="text-xs text-slate-700">Aluno: <b>{ultimo?.paciente.nome.trim() || "não identificado"}</b></span>
                 <span className="text-xs text-amber-900 font-medium">Salve só depois da revisão do médico responsável.</span>
               </div>
             )}
@@ -115,7 +115,7 @@ export default function ProntuarioPage() {
           <div className="flex items-end justify-between gap-3 flex-wrap">
             <h2 className="font-semibold text-slate-700 text-lg">🗂️ Meus prontuários</h2>
             <Campo rotulo="Buscar prontuários">
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Paciente ou texto"
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Aluno ou texto"
                 className="border border-slate-200 rounded-lg px-3 py-2 text-sm min-w-[220px]" />
             </Campo>
           </div>
@@ -126,7 +126,7 @@ export default function ProntuarioPage() {
             <button key={p.id} onClick={() => abrir(p.id)}
               className="w-full text-left border border-slate-100 hover:border-pink-200 rounded-lg px-4 py-3">
               <div className="flex justify-between gap-3 text-sm">
-                <strong className="text-slate-700">{p.paciente_nome || "Paciente não identificada"}</strong>
+                <strong className="text-slate-700">{p.paciente_nome || "Aluno não identificado"}</strong>
                 <span className="text-slate-400 text-xs">
                   {TIPO_LABEL[p.tipo] ?? p.tipo} · {dataHoraBR(p.created_at)}
                 </span>
@@ -141,7 +141,7 @@ export default function ProntuarioPage() {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setAberto(null)} role="dialog" aria-modal="true">
           <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 relative" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setAberto(null)} aria-label="Fechar" className="absolute top-3 right-4 text-slate-400 hover:text-slate-700 text-2xl">×</button>
-            <h3 className="font-semibold text-slate-800 text-lg pr-8">{aberto.paciente_nome || "Paciente não identificada"}</h3>
+            <h3 className="font-semibold text-slate-800 text-lg pr-8">{aberto.paciente_nome || "Aluno não identificado"}</h3>
             <p className="text-xs text-slate-400 mb-4">
               {TIPO_LABEL[aberto.tipo] ?? aberto.tipo} · {dataHoraBR(aberto.created_at)}
             </p>

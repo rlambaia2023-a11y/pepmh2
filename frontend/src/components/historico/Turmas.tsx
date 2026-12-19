@@ -118,7 +118,7 @@ export function GerenciarTurmas({ turmas, erroLista, onMudou, role }: { turmas: 
   }
 
   function copiar(t: Turma) {
-    const texto = `Entre na turma "${t.nome}" do TEGO AprovaIA: abra ${window.location.origin}/historico e use o código ${t.codigo}`;
+    const texto = `Entre na turma "${t.nome}" do APROVA_TEGO: abra ${window.location.origin}/historico e use o código ${t.codigo}`;
     navigator.clipboard?.writeText(texto).then(() => { setCopiado(t.id); setTimeout(() => setCopiado(null), 2000); });
   }
 

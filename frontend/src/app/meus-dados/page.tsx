@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Esqueleto } from "@/components/Esqueleto";
+import { LogoMagenta } from "@/components/Marca";
 import { Creditos } from "@/components/Rodape";
 import { useDados } from "@/lib/dados";
 import { ativarBiometria, credencialLocal, esquecerCredencialLocal, temBiometriaNoAparelho } from "@/lib/biometria";
@@ -58,7 +59,8 @@ export default function MeusDadosPage() {
         <Biometrias perfil={perfil} onMudou={carregar} />
       </>)}
       <div className="card" style={{ fontSize: ".82rem", color: "var(--ink-2)", lineHeight: 1.7 }}>
-        <h3 style={{ margin: "0 0 4px", color: "var(--ink)" }}>Sobre o TEGO AprovaIA</h3>
+        <h3 style={{ margin: "0 0 4px", color: "var(--ink)" }}>Sobre o APROVA_TEGO</h3>
+        <LogoMagenta largura={280} style={{ margin: "8px 0 10px" }} />
         <Creditos />
       </div>
     </div>

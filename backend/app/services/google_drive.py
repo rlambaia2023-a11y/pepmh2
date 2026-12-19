@@ -25,7 +25,7 @@ CLIENT_SECRET = os.getenv("GOOGLE_DRIVE_CLIENT_SECRET", "").strip()
 _dominio = os.getenv("RAILWAY_PUBLIC_DOMAIN", "backend-production-d6519479.up.railway.app")
 REDIRECT_URI = os.getenv("GOOGLE_DRIVE_REDIRECT") or f"https://{_dominio}/api/admin/backup/google/callback"
 ESCOPOS = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email openid"
-NOME_PASTA = os.getenv("GOOGLE_DRIVE_PASTA", "Backups TEGO AprovaIA")
+NOME_PASTA = os.getenv("GOOGLE_DRIVE_PASTA", "Backups APROVA_TEGO")
 MANTER = int(os.getenv("GOOGLE_DRIVE_MANTER", "30") or 30)     # quantos backups guardar na pasta
 
 

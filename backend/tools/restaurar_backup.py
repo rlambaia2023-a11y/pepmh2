@@ -1,5 +1,5 @@
 """
-Restaura um backup do TEGO AprovaIA (.json.gz, o .zip recebido por e-mail ou o .zip do botão Backup completo).
+Restaura um backup do APROVA_TEGO (.json.gz, o .zip recebido por e-mail ou o .zip do botão Backup completo).
 
 Uso:
     DATABASE_URL=postgresql://... python tools/restaurar_backup.py backup-aprova-tego-AAAA-MM-DD-HHMM.json.gz

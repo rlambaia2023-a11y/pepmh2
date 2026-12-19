@@ -171,7 +171,7 @@ async def criar_consulta(req: CriarConsultaReq, usuario=Depends(get_usuario_atua
     pool = await _pool()
     pac_id, nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome or req.paciente)
     if not nome:
-        raise HTTPException(400, "Informe o nome da paciente.")
+        raise HTTPException(400, "Informe o nome do aluno.")
     status = req.status if req.status in STATUS_CONSULTA else "agendada"
     duracao = max(5, min(480, req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]))
     inicio = _dt(req.data_hora)
@@ -251,7 +251,7 @@ async def atualizar_consulta(consulta_id: str, req: AtualizarConsultaReq, usuari
         # nome novo sem ficha desfaz o vínculo: o registro nunca aponta para outra pessoa
         pac_id, nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente)
         if not nome:
-            raise HTTPException(400, "Informe o nome da paciente.")
+            raise HTTPException(400, "Informe o nome do aluno.")
         campos["paciente_id"], campos["paciente_nome"] = pac_id, nome
     if req.tipo is not None:
         if req.tipo not in TIPOS_CONSULTA:

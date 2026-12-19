@@ -61,7 +61,7 @@ export default function InicioPainel() {
     <>
       <div className="dash-mid">
         <div className="card dash-next">
-          <div className="section-title">Próximo paciente<Link href="/agenda">Ver agenda</Link></div>
+          <div className="section-title">Próximo aluno<Link href="/agenda">Ver agenda</Link></div>
           {proximo ? (
             <div style={{ padding: "12px 0" }}>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{proximo.paciente || "Sem nome"}</div>
@@ -77,7 +77,7 @@ export default function InicioPainel() {
                 <path d="M6 54c0-13.255 10.745-24 24-24s24 10.745 24 24" stroke="var(--brand-100)" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
               <p className="muted small" style={{ margin: "10px 0 14px" }}>
-                Nenhum próximo paciente para hoje.
+                Nenhum próximo aluno para hoje.
               </p>
               <Link href="/agenda" className="btn primary sm">Agendar</Link>
             </div>
@@ -92,7 +92,7 @@ export default function InicioPainel() {
             sub={painel?.ia_provedores?.length ? painel.ia_provedores.join(" · ") : "verifique as chaves no servidor"}
             color="ok"
           />
-          <KpiCard label="Pré-natal ativos" value={painel?.prenatal_ativos ?? "—"} sub="pacientes nos últimos 60 dias" color="accent" />
+          <KpiCard label="Pré-natal ativos" value={painel?.prenatal_ativos ?? "—"} sub="alunos nos últimos 60 dias" color="accent" />
           <KpiCard label="TEGO questões" value={painel?.tego_questoes ?? "—"} sub="no banco + geradas pela IA" color="warn" />
         </div>
       </div>

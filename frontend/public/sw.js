@@ -1,4 +1,4 @@
-/* TEGO AprovaIA Service Worker — páginas sempre da rede (cache só se estiver offline) */
+/* APROVA_TEGO Service Worker — páginas sempre da rede (cache só se estiver offline) */
 const CACHE = "pepmh2-v3";
 const PRECACHE = [];
 

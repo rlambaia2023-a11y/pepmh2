@@ -30,7 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
   em_atendimento:     "Em atendimento",
   realizada:          "Realizada",
   cancelada_medico:   "Cancelada (médico)",
-  cancelada_paciente: "Cancelada (paciente)",
+  cancelada_paciente: "Cancelada (aluno)",
   falta:              "Falta",
 };
 
@@ -92,7 +92,7 @@ export function AgendaModal({ consulta, inicial, onFechar, onSalvar, onExcluir }
   }
 
   async function salvar(confirmar = false) {
-    if (!paciente.nome.trim()) { setErroSalvar("Informe o nome da paciente."); return; }
+    if (!paciente.nome.trim()) { setErroSalvar("Informe o nome do aluno."); return; }
     if (!quando.dia || !quando.hora) { setErroSalvar("Confira a data (dd/mm/aaaa) e a hora (hh:mm, 24h)."); return; }
     setSalvando(true); setErroSalvar(""); setAviso("");
     try {
@@ -133,7 +133,7 @@ export function AgendaModal({ consulta, inicial, onFechar, onSalvar, onExcluir }
         <div className="p-6 space-y-4">
           {/* Paciente */}
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Paciente</label>
+            <label className="block text-xs text-slate-400 mb-1">Aluno</label>
             <PacienteBusca value={paciente} onChange={setPaciente} escuro />
           </div>
 

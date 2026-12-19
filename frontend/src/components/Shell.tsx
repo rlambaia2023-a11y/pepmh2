@@ -2,13 +2,14 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { MarcaIcone } from './Marca';
 import { CONTATO, SLOGAN, VERSAO } from './Rodape';
 import { ehClinico, ehRotaClinica } from '@/lib/perfis';
 import { limparDados } from '@/lib/dados';
 
 const NAV_BASE = [
   { href: '/', label: 'Início', icon: 'home', exact: true },
-  { href: '/pacientes', label: 'Pacientes', icon: 'users' },
+  { href: '/pacientes', label: 'Alunos', icon: 'users' },
   { href: '/prontuario', label: 'Prontuário + IA', icon: 'file' },
   { href: '/pre-natal', label: 'Pré-natal', icon: 'heart' },
   { href: '/tego', label: 'Prep. TEGO', icon: 'book' },
@@ -105,9 +106,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <Icon name="menu" />
         </button>
         <Link href="/" className="logo">
-          <span className="mark">GO</span>
+          <MarcaIcone className="mark" />
           <span className="logo-txt">
-            TEGO AprovaIA
+            APROVA_TEGO
             <small>{SLOGAN}</small>
           </span>
         </Link>

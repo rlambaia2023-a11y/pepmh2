@@ -23,7 +23,7 @@ type Sessao = {
 const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
   agendada:         { label: "Agendada",          cor: "text-slate-400" },
   sala_aberta:      { label: "Sala aberta",        cor: "text-yellow-400" },
-  paciente_aguarda: { label: "Paciente aguarda",   cor: "text-orange-400 animate-pulse" },
+  paciente_aguarda: { label: "Aluno aguarda",   cor: "text-orange-400 animate-pulse" },
   em_andamento:     { label: "Em andamento",       cor: "text-green-400" },
   encerrada:        { label: "Encerrada",          cor: "text-slate-500" },
   cancelada:        { label: "Cancelada",          cor: "text-red-400" },
@@ -123,7 +123,7 @@ export default function TeleconsultaPage() {
               <span className="text-orange-400 text-xl animate-pulse">🔔</span>
               <div>
                 <div className="text-orange-300 font-semibold text-sm">
-                  {aguardando.length} paciente{aguardando.length > 1 ? "s" : ""} aguardando na sala de espera
+                  {aguardando.length} aluno{aguardando.length > 1 ? "s" : ""} aguardando na sala de espera
                 </div>
                 <div className="text-orange-400/70 text-xs">
                   {aguardando.map((s) => s.paciente).join(", ")}
@@ -144,7 +144,7 @@ export default function TeleconsultaPage() {
           <h2 className="text-white font-semibold mb-4">Nova teleconsulta</h2>
           <div className="flex gap-3 flex-wrap items-start">
             <div className="flex-[2] min-w-[200px]">
-              <label htmlFor="tc-paciente" className="block text-xs text-slate-300 mb-1">Paciente</label>
+              <label htmlFor="tc-paciente" className="block text-xs text-slate-300 mb-1">Aluno</label>
               <PacienteBusca id="tc-paciente" value={novoPaciente} onChange={setNovoPaciente} escuro />
             </div>
             <div className="w-32">
@@ -173,7 +173,7 @@ export default function TeleconsultaPage() {
             className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           /></Campo>
           <p className="text-xs text-slate-500 mt-1">
-            Com o link, a paciente entra pela sala de espera do sistema e, quando você admitir, abre o Google Meet. Sem link, usamos o Jitsi.
+            Com o link, o aluno entra pela sala de espera do sistema e, quando você admitir, abre o Google Meet. Sem link, usamos o Jitsi.
           </p>
         </div>
 
@@ -209,7 +209,7 @@ export default function TeleconsultaPage() {
                         navigator.clipboard?.writeText(`${window.location.origin}${linkPac}`);
                         setCopiado(s.id); setTimeout(() => setCopiado(null), 2000);
                       }}
-                      title="Copiar link da paciente"
+                      title="Copiar link do aluno"
                       className="text-xs text-slate-400 hover:text-white border border-slate-600 px-2 py-1.5 rounded-lg transition-colors"
                     >
                       {copiado === s.id ? "Copiado ✓" : "🔗 Link"}

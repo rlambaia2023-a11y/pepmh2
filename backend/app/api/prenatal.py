@@ -283,7 +283,7 @@ async def criar_exame(req: ExameCriar, usuario=Depends(get_usuario_atual)):
     pool = await _pool()
     pac_id, _ = await resolver_paciente(pool, usuario["id"], req.paciente_id, None)
     if not pac_id:
-        raise HTTPException(400, "Escolha a paciente cadastrada.")
+        raise HTTPException(400, "Escolha o aluno cadastrado.")
     row = await pool.fetchrow(
         """INSERT INTO exames_prenatal_usuario (usuario_id, paciente_id, tipo, nome, data_exame, resultado, observacoes)
            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *""",
