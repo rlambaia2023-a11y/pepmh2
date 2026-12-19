@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Rodape, { SLOGAN } from './Rodape';
 
 const NAV_BASE = [
   { href: '/', label: 'Início', icon: 'home', exact: true },
@@ -93,10 +94,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </button>
         <Link href="/" className="logo">
           <span className="mark">GO</span>
-          APROVA_TEGO
+          <span className="logo-txt">
+            APROVA_TEGO
+            <small>{SLOGAN}</small>
+          </span>
         </Link>
         <span className="sp" />
-        {user ? (
+        {user && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '.25rem' }}>
             <span className="small hide-m" style={{ opacity: .8, fontWeight: 600 }}>
               {user.nome.split(' ')[0]}
@@ -110,10 +114,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <Icon name="logout" />
             </button>
           </div>
-        ) : (
-          <span className="small hide-m" style={{ opacity: .75, fontWeight: 500 }}>
-            Use seu tempo a seu favor
-          </span>
         )}
       </header>
 
@@ -170,7 +170,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.7 }}>
             Ideia e Criação: HarrisonCosta@2026<br />
             Estamos em evolução: críticas e dúvidas:<br />
-            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>mh.cuidarsaude@gmail.com</a>
+            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>mh.cuidarsaude@gmail.com</a><br />
+            Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera
           </div>
         </nav>
 
@@ -180,18 +181,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
         <main className="view">
           {children}
-          <footer style={{
-            marginTop: '2rem', padding: '1rem 0 1.5rem',
-            borderTop: '1px solid var(--border, #e8e8ee)',
-            textAlign: 'center', fontSize: '.7rem', color: 'var(--muted, #999)', lineHeight: 1.8,
-          }}>
-            Ideia e Criação: HarrisonCosta@2026 ·{' '}
-            Estamos em evolução: críticas e dúvidas:{' '}
-            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>
-              mh.cuidarsaude@gmail.com
-            </a>
-            <br />versão {process.env.NEXT_PUBLIC_VERSAO}
-          </footer>
+          <Rodape style={{
+            marginTop: '2rem', padding: '1rem 0 1.5rem', borderTop: '1px solid var(--border, #e8e8ee)',
+          }} />
         </main>
       </div>
     </div>

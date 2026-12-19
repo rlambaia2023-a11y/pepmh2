@@ -85,5 +85,5 @@ def moldura(titulo: str, corpo_html: str) -> str:
     return f"""<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #eee;border-radius:12px;overflow:hidden">
   <div style="background:#c73b82;color:#fff;padding:16px 20px;font-weight:bold;font-size:18px">APROVA_TEGO</div>
   <div style="padding:20px;color:#222;line-height:1.6"><h2 style="margin-top:0;color:#8b1a5a;font-size:18px">{titulo}</h2>{corpo_html}</div>
-  <div style="padding:12px 20px;font-size:12px;color:#888;border-top:1px solid #eee">APROVA_TEGO · Use seu tempo a seu favor · críticas e dúvidas: mh.cuidarsaude@gmail.com</div>
+  <div style="padding:12px 20px;font-size:12px;color:#888;border-top:1px solid #eee">APROVA_TEGO — Use seu tempo a seu favor<br>Ideia e Criação: HarrisonCosta@2026 · Estamos em evolução: críticas e dúvidas: mh.cuidarsaude@gmail.com<br>Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera</div>
 </div>"""

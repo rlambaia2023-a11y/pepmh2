@@ -94,6 +94,9 @@ h3 { font-size: .98rem; font-weight: 700; }
   flex: none;
 }
 
+.topbar .logo-txt { display: flex; flex-direction: column; line-height: 1.15; }
+.topbar .logo-txt small { font-size: .68rem; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+
 .topbar .sp { flex: 1; }
 
 .iconbtn {

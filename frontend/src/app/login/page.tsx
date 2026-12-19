@@ -1,6 +1,7 @@
 'use client';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Rodape from '@/components/Rodape';
 
 // ─── Cookie helpers ───────────────────────────────────────────────────────
 function setAuthCookie(token?: string) {
@@ -326,6 +327,7 @@ function LoginContent() {
             Talvez depois
           </button>
         </div>
+        <Rodape style={{ color: '#fff', marginTop: '1.25rem', maxWidth: '400px' }} />
       </div>
     );
   }
@@ -368,6 +370,7 @@ function LoginContent() {
             Voltar
           </button>
         </div>
+        <Rodape style={{ color: '#fff', marginTop: '1.25rem', maxWidth: '400px' }} />
       </div>
     );
   }
@@ -392,6 +395,7 @@ function LoginContent() {
             Ir para o login
           </button>
         </div>
+        <Rodape style={{ color: '#fff', marginTop: '1.25rem', maxWidth: '400px' }} />
       </div>
     );
   }
@@ -549,6 +553,7 @@ function LoginContent() {
           </form>
         )}
       </div>
+      <Rodape style={{ color: '#fff', marginTop: '1.25rem', maxWidth: '400px' }} />
     </div>
   );
 }
@@ -564,7 +569,7 @@ export default function LoginPage() {
 
 // ─── Estilos ──────────────────────────────────────────────────────────────
 const outer: React.CSSProperties = {
-  minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
   background: 'linear-gradient(135deg,#c73b82 0%,#8b1a5a 100%)', padding: '1rem',
 };
 const card: React.CSSProperties = {

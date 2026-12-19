@@ -204,5 +204,5 @@ def gerar_mensagem_link(nome_pac: str, nome_medico: str, dt: datetime, link: str
         f"🔗 Acesse pelo link:\n{link}\n\n"
         f"O link é válido por {LINK_EXPIRACAO_HORAS} horas.\n"
         f"Acesse de um local tranquilo com boa internet.\n\n"
-        f"APROVA_TEGO · MHCuidar"
+        f"APROVA_TEGO — Use seu tempo a seu favor\nMHCuidar"
     )

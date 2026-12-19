@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import Rodape, { SLOGAN } from "@/components/Rodape";
 
 type Msg = { role: "medico" | "paciente" | "sistema"; texto: string; ts: string };
 
@@ -149,19 +150,20 @@ export default function SalaPage() {
 
   if (linkInvalido && !isMedico) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6">
         <div className="text-center space-y-3 max-w-sm">
           <div className="text-5xl">🔗</div>
           <h2 className="text-white text-xl font-semibold">Não foi possível entrar</h2>
           <p className="text-slate-400 text-sm">{linkInvalido}</p>
         </div>
+        <Rodape style={{ color: '#cbd5e1', padding: '1rem' }} />
       </div>
     );
   }
 
   if (fase === "encerrada") {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center">
         <div className="text-center space-y-4">
           <div className="text-5xl">✅</div>
           <h2 className="text-white text-xl font-semibold">Teleconsulta encerrada</h2>
@@ -182,6 +184,7 @@ export default function SalaPage() {
             </a>
           </div>
         </div>
+        <Rodape style={{ color: '#cbd5e1', padding: '1rem' }} />
       </div>
     );
   }
@@ -191,7 +194,10 @@ export default function SalaPage() {
       {/* Barra superior */}
       <div className="bg-slate-800 border-b border-slate-700 px-4 py-2 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-white font-semibold text-sm">📹 APROVA_TEGO Teleconsulta</span>
+          <span className="text-white font-semibold text-sm">
+            📹 APROVA_TEGO Teleconsulta
+            <small className="block text-slate-300 font-normal text-xs">{SLOGAN}</small>
+          </span>
           {fase === "chamada" && (
             <span className="flex items-center gap-1 text-green-400 text-xs">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
@@ -382,6 +388,8 @@ export default function SalaPage() {
           </div>
         )}
       </div>
+      {/* Durante a chamada o rodapé sai para não tirar espaço do vídeo */}
+      {fase === "espera" && <Rodape style={{ color: '#cbd5e1', padding: '.75rem 1rem', flexShrink: 0 }} />}
     </div>
   );
 }
