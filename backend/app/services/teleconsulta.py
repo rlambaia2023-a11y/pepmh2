@@ -16,6 +16,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from app.services.datas import data_br, hora_br
+
 
 JITSI_BASE = os.getenv("JITSI_URL", "https://meet.jit.si")
 JITSI_JWT_SECRET = os.getenv("JITSI_JWT_SECRET", "")  # vazio = sem auth (meet.jit.si público)
@@ -200,7 +202,7 @@ def gerar_mensagem_link(nome_pac: str, nome_medico: str, dt: datetime, link: str
     return (
         f"Olá, {nome_pac}! 👋\n\n"
         f"Sua teleconsulta com Dra./Dr. {nome_medico} está confirmada.\n\n"
-        f"📅 {dt.strftime('%d/%m/%Y às %H:%M')}\n"
+        f"📅 {data_br(dt)} às {hora_br(dt)}\n"
         f"🔗 Acesse pelo link:\n{link}\n\n"
         f"O link é válido por {LINK_EXPIRACAO_HORAS} horas.\n"
         f"Acesse de um local tranquilo com boa internet.\n\n"

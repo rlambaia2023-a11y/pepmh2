@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import type { PacienteEscolhida } from "@/lib/pacientes";
 
@@ -16,6 +16,11 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
   const [paciente, setPaciente] = useState<PacienteEscolhida>({ id: null, nome: "" });
   const [semanas, setSemanas] = useState(igSemanas?.toString() ?? "");
   const [dias, setDias] = useState(igDias?.toString() ?? "0");
+  // A IG calculada no topo preenche o formulário
+  useEffect(() => {
+    if (igSemanas === undefined) return;
+    setSemanas(String(igSemanas)); setDias(String(igDias ?? 0));
+  }, [igSemanas, igDias]);
   const [vitais, setVitais] = useState({
     paSistolica: "", paDiastolica: "", bcf: "",
     pesoAtual: "", pesoAnterior: "", au: "",

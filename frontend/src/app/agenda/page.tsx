@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AgendaCalendario, type Consulta } from "@/components/agenda/AgendaCalendario";
+import { dataBR, diaSemana, emBrasilia, hojeISO, horaBR } from "@/lib/datas";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 
 export default function AgendaPage() {
@@ -22,7 +23,7 @@ export default function AgendaPage() {
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
 
-  async function salvar(dados: Partial<Consulta>, existente: Consulta | null) {
+  async function salvar(dados: Partial<Consulta> & { confirmar?: boolean }, existente: Consulta | null) {
     if (existente) await apiPatch(`/api/agenda/consulta/${existente.id}`, dados);
     else await apiPost("/api/agenda/consulta", dados);
     await carregar();
@@ -34,9 +35,9 @@ export default function AgendaPage() {
     await carregar();
   }
 
-  const hoje = new Date();
+  const hoje = hojeISO();
   const consultasHoje = consultas.filter(
-    (c) => new Date(c.data_hora).toDateString() === hoje.toDateString()
+    (c) => emBrasilia(c.data_hora).dia === hoje
   ).sort((a, b) => a.data_hora.localeCompare(b.data_hora));
 
   return (
@@ -49,7 +50,7 @@ export default function AgendaPage() {
           <h1 className="text-white font-semibold">📅 Agenda GO</h1>
         </div>
         <div className="text-slate-400 text-xs" suppressHydrationWarning>
-          {hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}
+          {diaSemana(hoje)}, {dataBR(hoje)}
         </div>
       </nav>
 
@@ -86,7 +87,7 @@ export default function AgendaPage() {
           <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
               <h3 className="text-white font-medium text-sm" suppressHydrationWarning>
-                Hoje — {hoje.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
+                Hoje — {dataBR(hoje)}
               </h3>
               <span className="text-xs text-slate-400">{consultasHoje.length} consultas</span>
             </div>
@@ -97,7 +98,7 @@ export default function AgendaPage() {
                 </div>
               )}
               {consultasHoje.map((c) => {
-                const hora = new Date(c.data_hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+                const hora = horaBR(c.data_hora);
                 const statusCor: Record<string, string> = {
                   agendada: "text-slate-400", confirmada: "text-green-400",
                   em_atendimento: "text-yellow-400", realizada: "text-slate-500",

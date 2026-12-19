@@ -7,6 +7,7 @@ from typing import Optional
 from datetime import datetime
 
 from app.api.auth import require_clinico
+from app.services.datas import ler_instante
 from app.services.db import get_pool
 from app.services.pacientes import resolver_paciente
 from app.services.teleconsulta import (
@@ -45,7 +46,7 @@ async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(require_
     if not pool:
         raise HTTPException(503, "Banco indisponível")
     try:
-        dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00")) if req.data_hora else datetime.utcnow()
+        dt = ler_instante(req.data_hora) if req.data_hora else datetime.utcnow()
     except ValueError:
         raise HTTPException(400, "Data e hora inválidas.")
     pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome)
@@ -118,7 +119,7 @@ async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(require_clinico
         raise HTTPException(400, "Informe o nome da paciente.")
     link_meet = normalizar_link_meet(req.link_meet)
     try:
-        dt = datetime.fromisoformat(req.agendada_para.replace("Z", "+00:00")) if req.agendada_para else None
+        dt = ler_instante(req.agendada_para) if req.agendada_para else None
     except ValueError:
         raise HTTPException(400, "Data e hora inválidas.")
     sessao = await criar_sessao(
@@ -162,7 +163,7 @@ class LinkReq(BaseModel):
 async def gerar_mensagem_de_link(req: LinkReq, usuario=Depends(require_clinico)):
     link = url_sala_paciente("", req.link_token)
     try:
-        dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00"))
+        dt = ler_instante(req.data_hora)
     except ValueError:
         raise HTTPException(400, "Data e hora inválidas.")
     msg = gerar_mensagem_link(req.nome_pac, req.nome_medico, dt, link)

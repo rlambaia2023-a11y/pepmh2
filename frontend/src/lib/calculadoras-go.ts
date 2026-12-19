@@ -2,10 +2,10 @@
  * Calculadoras obstétricas GO — funções puras portadas do gineco-ai.
  * Sem dependências externas; testáveis isoladamente.
  *
- * Correção de fuso: "AAAA-MM-DD" → parseDateLocal() interpreta no fuso
- * local, evitando a armadilha do new Date("AAAA-MM-DD") que usa UTC
- * e faz a DPP sair 1 dia antes no Brasil (GMT-3).
+ * Datas entram em "AAAA-MM-DD" e a conta é feita em dias inteiros (lib/datas),
+ * sem fuso: "hoje" é o dia em Brasília, qualquer que seja o relógio do aparelho.
  */
+import { dataBR, diasEntre, hojeISO, somaDias } from "./datas.ts";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -13,7 +13,6 @@ export interface ResultadoIG {
   semanas: number;
   dias: number;
   dpp: string;          // "DD/MM/AAAA"
-  dppDate: Date;
   trimestre: "1º Trimestre" | "2º Trimestre" | "3º Trimestre";
   totalDias: number;
   dumCorrigida?: string; // somente no cálculo por USG
@@ -44,17 +43,6 @@ export interface InputBishop {
 
 // ─── Helpers internos ─────────────────────────────────────────────────────────
 
-function parseDateLocal(value: string): Date {
-  const [y, m, d] = value.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function todayMidnight(): Date {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return now;
-}
-
 // 1º trimestre até 13s6d · 2º de 14s0d a 27s6d · 3º a partir de 28s0d
 function trimestre(semanas: number): ResultadoIG["trimestre"] {
   if (semanas < 14) return "1º Trimestre";
@@ -68,10 +56,8 @@ function trimestre(semanas: number): ResultadoIG["trimestre"] {
  * Calcula a IG a partir da Data da Última Menstruação.
  * @param dum string "AAAA-MM-DD"
  */
-export function calcularIGporDUM(dum: string): ResultadoIG {
-  const dumDate = parseDateLocal(dum);
-  const today = todayMidnight();
-  const diff = Math.round((today.getTime() - dumDate.getTime()) / 86_400_000);
+export function calcularIGporDUM(dum: string, hoje = hojeISO()): ResultadoIG {
+  const diff = diasEntre(dum, hoje);
   if (Number.isNaN(diff)) throw new Error("Data inválida.");
   if (diff < 0) throw new Error("A DUM não pode ser uma data futura.");
   if (diff > 45 * 7) throw new Error("A DUM informada dá mais de 45 semanas. Confira a data.");
@@ -79,14 +65,10 @@ export function calcularIGporDUM(dum: string): ResultadoIG {
   const semanas = Math.floor(totalDias / 7);
   const dias = totalDias % 7;
 
-  const dppDate = new Date(dumDate);
-  dppDate.setDate(dppDate.getDate() + 280);
-
   return {
     semanas,
     dias,
-    dpp: dppDate.toLocaleDateString("pt-BR"),
-    dppDate,
+    dpp: dataBR(somaDias(dum, 280)),
     trimestre: trimestre(semanas),
     totalDias,
   };
@@ -104,10 +86,9 @@ export function calcularIGporUSG(
   dataUSG: string,
   semanasUSG: number,
   diasUSG = 0,
+  hoje = hojeISO(),
 ): ResultadoIG {
-  const usgDate = parseDateLocal(dataUSG);
-  const today = todayMidnight();
-  const diasDesdeUSG = Math.round((today.getTime() - usgDate.getTime()) / 86_400_000);
+  const diasDesdeUSG = diasEntre(dataUSG, hoje);
   if (Number.isNaN(diasDesdeUSG)) throw new Error("Data inválida.");
   if (diasDesdeUSG < 0) throw new Error("A data do USG não pode ser futura.");
   if (semanasUSG < 4 || semanasUSG > 42 || diasUSG < 0 || diasUSG > 6) {
@@ -119,20 +100,15 @@ export function calcularIGporUSG(
   const semanas = Math.floor(totalDias / 7);
   const dias = totalDias % 7;
 
-  const dumCorrigidaDate = new Date(usgDate);
-  dumCorrigidaDate.setDate(dumCorrigidaDate.getDate() - usgTotalDias);
-
-  const dppDate = new Date(dumCorrigidaDate);
-  dppDate.setDate(dppDate.getDate() + 280);
+  const dumCorrigida = somaDias(dataUSG, -usgTotalDias);
 
   return {
     semanas,
     dias,
-    dpp: dppDate.toLocaleDateString("pt-BR"),
-    dppDate,
+    dpp: dataBR(somaDias(dumCorrigida, 280)),
     trimestre: trimestre(semanas),
     totalDias,
-    dumCorrigida: dumCorrigidaDate.toLocaleDateString("pt-BR"),
+    dumCorrigida: dataBR(dumCorrigida),
   };
 }
 

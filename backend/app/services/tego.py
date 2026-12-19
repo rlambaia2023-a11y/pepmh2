@@ -6,6 +6,8 @@ from datetime import date, timedelta
 from typing import Optional
 import math
 
+from app.services.datas import hoje_br
+
 # ─────────────────────────────────────────
 # ÁREAS DO TEGO (espelho do banco)
 # ─────────────────────────────────────────
@@ -161,7 +163,7 @@ def atualizar_flashcard_sm2(
         nova_facilidade = facilidade_atual + (0.1 - (5 - qualidade) * (0.08 + (5 - qualidade) * 0.02))
         nova_facilidade = max(1.3, nova_facilidade)
 
-    proxima = date.today() + timedelta(days=novo_intervalo)
+    proxima = hoje_br() + timedelta(days=novo_intervalo)
     return novo_intervalo, round(nova_facilidade, 2), proxima
 
 

@@ -77,7 +77,7 @@ export function HistoricoView({ h, mostrarDocencia = true, onApagarSimulado }: {
         <Kpi label="Casos clínicos" valor={k.casos_clinicos} />
         <Kpi label="Aulas de mentoria" valor={k.aulas_assistidas} tipo="ok" />
         <Kpi label="Prova" valor={h.preferencias.dias_ate_prova !== null ? `${h.preferencias.dias_ate_prova} dias` : "—"}
-             sub={h.preferencias.data_prova ? fmtData(h.preferencias.data_prova + "T12:00:00", false) : "data não definida"} tipo="warn" />
+             sub={h.preferencias.data_prova ? fmtData(h.preferencias.data_prova, false) : "data não definida"} tipo="warn" />
       </div>
 
       {/* Gineco x Obstetrícia, como na prova */}
@@ -128,7 +128,7 @@ export function HistoricoView({ h, mostrarDocencia = true, onApagarSimulado }: {
                      title={`${s.total} questões, ${s.taxa}% de acerto`}>
                   <div style={{ fontWeight: 700, color: corTaxa(s.taxa) }}>{s.taxa}%</div>
                   <div style={{ height: Math.max(6, (s.total / maxSemana) * 70), background: corTaxa(s.taxa), borderRadius: 4, opacity: 0.8 }} />
-                  <div>{fmtData(s.semana + "T12:00:00", false).slice(0, 5)}</div>
+                  <div>{fmtData(s.semana, false)}</div>
                 </div>
               ))}
             </div>

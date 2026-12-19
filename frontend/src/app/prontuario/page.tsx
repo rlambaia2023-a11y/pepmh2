@@ -1,5 +1,6 @@
 "use client";
 
+import { dataHoraBR } from "@/lib/datas";
 import { useCallback, useEffect, useState } from "react";
 import { ProntuarioForm } from "@/components/ProntuarioForm";
 import { SoapViewer } from "@/components/SoapViewer";
@@ -118,7 +119,7 @@ export default function ProntuarioPage() {
               <div className="flex justify-between gap-3 text-sm">
                 <strong className="text-slate-700">{p.paciente_nome || "Paciente não identificada"}</strong>
                 <span className="text-slate-400 text-xs">
-                  {TIPO_LABEL[p.tipo] ?? p.tipo} · {new Date(p.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                  {TIPO_LABEL[p.tipo] ?? p.tipo} · {dataHoraBR(p.created_at)}
                 </span>
               </div>
               <div className="text-xs text-slate-500 truncate mt-0.5">{p.resumo}</div>
@@ -133,7 +134,7 @@ export default function ProntuarioPage() {
             <button onClick={() => setAberto(null)} aria-label="Fechar" className="absolute top-3 right-4 text-slate-400 hover:text-slate-700 text-2xl">×</button>
             <h3 className="font-semibold text-slate-800 text-lg pr-8">{aberto.paciente_nome || "Paciente não identificada"}</h3>
             <p className="text-xs text-slate-400 mb-4">
-              {TIPO_LABEL[aberto.tipo] ?? aberto.tipo} · {new Date(aberto.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+              {TIPO_LABEL[aberto.tipo] ?? aberto.tipo} · {dataHoraBR(aberto.created_at)}
             </p>
             <h4 className="text-sm font-semibold text-slate-600">Relato</h4>
             <p className="text-sm text-slate-700 whitespace-pre-line mb-4">{aberto.texto_livre}</p>

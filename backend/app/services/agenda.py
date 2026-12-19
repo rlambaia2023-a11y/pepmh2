@@ -6,6 +6,8 @@ from datetime import date, datetime, time, timedelta
 from dataclasses import dataclass
 from typing import Optional
 
+from app.services.datas import FUSO, data_br, hora_br
+
 
 # ─────────────────────────────────────────
 # TIPOS DE CONSULTA E DURAÇÕES
@@ -219,10 +221,40 @@ def gerar_mensagem_lembrete(
     return (
         f"Olá, {nome_paciente}! 👋\n\n"
         f"Lembrete: você tem uma consulta marcada em {antecedencia}.\n\n"
-        f"📅 {data_hora.strftime('%d/%m/%Y às %H:%M')}\n"
+        f"📅 {data_br(data_hora)} às {hora_br(data_hora)}\n"
         f"🩺 {tipo_label}"
         f"{ig_txt}\n"
         f"👨‍⚕️ Dra./Dr. {nome_medico}\n\n"
         f"Para confirmar, responda SIM.\nPara cancelar, responda NÃO.\n\n"
         f"APROVA_TEGO — Use seu tempo a seu favor\nMHCuidar"
     )
+
+
+# ─────────────────────────────────────────
+# AVISO DE HORÁRIO (passado ou ocupado)
+# ─────────────────────────────────────────
+
+async def aviso_horario(pool, usuario_id, inicio: datetime, duracao_min: int,
+                        ignorar=None, conferir_passado: bool = True) -> Optional[str]:
+    """Texto do aviso, ou None se o horário está livre. Confere agenda e teleconsultas da mesma profissional.
+
+    É aviso, não bloqueio: encaixe e registro retroativo existem, e quem agenda pode confirmar."""
+    if conferir_passado and inicio < datetime.now(FUSO):
+        return f"Este horário já passou: {data_br(inicio)} às {hora_br(inicio)}."
+    ocupado = await pool.fetchrow(
+        """SELECT paciente_nome, data_hora, dur FROM (
+             SELECT paciente_nome, data_hora, COALESCE(duracao_min, 30) AS dur FROM agenda_usuario
+              WHERE usuario_id = $1 AND id IS DISTINCT FROM $4::uuid
+                AND COALESCE(status, '') NOT IN ('cancelada_medico', 'cancelada_paciente', 'cancelado', 'falta')
+             UNION ALL
+             SELECT paciente_nome, data_hora, COALESCE(duracao_min, 30) FROM atendimentos_teleconsulta
+              WHERE usuario_id = $1 AND status IN ('agendada', 'sala_aberta', 'paciente_aguarda', 'em_andamento')
+           ) o
+           WHERE data_hora < $3 AND data_hora + make_interval(mins => dur) > $2
+           ORDER BY data_hora LIMIT 1""",
+        usuario_id, inicio, inicio + timedelta(minutes=duracao_min), ignorar)
+    if not ocupado:
+        return None
+    fim = ocupado["data_hora"] + timedelta(minutes=ocupado["dur"])
+    return (f"Você já tem {ocupado['paciente_nome'] or 'um compromisso'} em {data_br(ocupado['data_hora'])}, "
+            f"das {hora_br(ocupado['data_hora'])} às {hora_br(fim)}.")

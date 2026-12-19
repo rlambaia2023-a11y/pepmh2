@@ -1,4 +1,5 @@
 'use client';
+import { dataBR, dataHoraBR } from '@/lib/datas';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import BackupPainel from '@/components/BackupPainel';
@@ -189,7 +190,7 @@ export default function AdminPage() {
 
   async function apagarSimulado(s: SimuladoAdm) {
     if (!histModal) return;
-    if (!confirm(`Apagar este simulado (${s.total_questoes ?? '?'} questões, ${new Date(s.data).toLocaleDateString('pt-BR')})? Não dá para desfazer.`)) return;
+    if (!confirm(`Apagar este simulado (${s.total_questoes ?? '?'} questões, ${dataBR(s.data)})? Não dá para desfazer.`)) return;
     setHistMsg('');
     try {
       const res = await fetch(`/api/historico/simulados/${s.id}`, { method: 'DELETE', headers: h() });
@@ -372,7 +373,7 @@ export default function AdminPage() {
                       <div style={{ fontWeight: 700, fontSize: '.88rem' }}>{u.nome} <span style={{ fontWeight: 500, color: ROLE_COLOR[u.role] }}>· {ROLE_LABEL[u.role]}</span></div>
                       <div style={{ fontSize: '.75rem', color: '#888' }}>
                         {u.email} · {u.email_confirmado ? <span style={{ color: '#16a34a' }}>e-mail confirmado ✓</span> : <span style={{ color: '#b26b00' }}>e-mail ainda não confirmado</span>}
-                        {u.created_at ? ` · ${new Date(u.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : ''}
+                        {u.created_at ? ` · ${dataHoraBR(u.created_at)}` : ''}
                       </div>
                     </div>
                     <button onClick={() => decidir(u, 'aprovar')}
@@ -512,7 +513,7 @@ export default function AdminPage() {
                 {histModal.simulados.map(s => (
                   <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', borderTop: '1px solid #f3f4f6', padding: '.5rem 0', fontSize: '.8rem', flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: 180 }}>
-                      <strong>{new Date(s.data).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</strong>
+                      <strong>{dataBR(s.data)}</strong>
                       {' · '}{s.total_questoes ?? '?'} questões{s.modo === 'tego_completo' ? '' : ' (avulso)'}
                       {' · '}<span style={{ color: '#888' }}>{STATUS_SIM[s.status] ?? s.status}</span>
                       {s.nota !== null && s.status === 'concluido' && (

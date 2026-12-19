@@ -6,6 +6,8 @@ from datetime import date, timedelta
 from dataclasses import dataclass, field
 from typing import Optional
 
+from app.services.datas import hoje_br
+
 
 @dataclass
 class IdadeGestacional:
@@ -36,7 +38,7 @@ class IdadeGestacional:
 
 
 def calcular_ig_dum(dum: date, data_consulta: date | None = None) -> IdadeGestacional:
-    ref = data_consulta or date.today()
+    ref = data_consulta or hoje_br()
     delta = (ref - dum).days
     semanas, dias = divmod(delta, 7)
     dpp = dum + timedelta(days=280)
@@ -49,7 +51,7 @@ def calcular_ig_usg(
     data_usg: date,
     data_consulta: date | None = None,
 ) -> IdadeGestacional:
-    ref = data_consulta or date.today()
+    ref = data_consulta or hoje_br()
     dias_desde_usg = (ref - data_usg).days
     total = usg_semanas * 7 + usg_dias + dias_desde_usg
     semanas, dias = divmod(total, 7)

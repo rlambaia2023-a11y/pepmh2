@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoData } from "@/components/CampoData";
 import React, { useCallback, useEffect, useState } from "react";
 import { HistoricoView } from "@/components/historico/HistoricoView";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
@@ -19,6 +20,7 @@ export default function HistoricoPage() {
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [dataProva, setDataProva] = useState("");
+  const [dataProvaOk, setDataProvaOk] = useState(true);
   const [msgData, setMsgData] = useState("");
   const [nota, setNota] = useState("");
   const [salvandoNota, setSalvandoNota] = useState(false);
@@ -82,6 +84,7 @@ export default function HistoricoPage() {
   }
 
   async function salvarData() {
+    if (!dataProvaOk) { setMsgData("Confira a data: use dd/mm/aaaa."); return; }
     setMsgData("");
     try {
       await apiPatch("/api/historico/preferencias", { data_prova: dataProva || null });
@@ -142,8 +145,8 @@ export default function HistoricoPage() {
               {!docente && <EntrarTurma turmas={turmas} onMudou={() => { recarregarTurmas(); }} />}
               <div className="card row" style={{ marginBottom: 14 }}>
                 <label htmlFor="data-prova" style={{ fontWeight: 600 }}>Data da sua prova:</label>
-                <input id="data-prova" type="date" value={dataProva} onChange={(e) => setDataProva(e.target.value)}
-                  style={{ padding: ".4rem .6rem", border: "1px solid var(--line)", borderRadius: 8 }} />
+                <div><CampoData id="data-prova" value={dataProva} onChange={(iso, ok) => { setDataProva(iso); setDataProvaOk(ok); }}
+                  className="border border-slate-200 rounded-lg px-3 py-1.5 w-36" /></div>
                 <button onClick={salvarData}
                   style={{ padding: ".45rem .9rem", borderRadius: 8, border: "none", background: "var(--brand)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
                   Salvar

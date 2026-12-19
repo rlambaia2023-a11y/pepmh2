@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { dataBR, diaSemana, emBrasilia, hojeISO, horaBR, proximaHoraCheia, segundaDaSemana, somaDias } from "@/lib/datas";
 import { AgendaModal } from "./AgendaModal";
 
 const TIPOS_COR: Record<string, string> = {
@@ -47,39 +48,10 @@ export type Consulta = {
   motivo?: string;
 };
 
-function isoHora(dt: string) {
-  return new Date(dt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-}
-function isoData(dt: string) {
-  return new Date(dt).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
-}
-
-function semanaInicio(ref: Date) {
-  const d = new Date(ref);
-  const dia = d.getDay();
-  const diff = dia === 0 ? -6 : 1 - dia; // segunda-feira
-  d.setDate(d.getDate() + diff);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function diasDaSemana(inicio: Date) {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(inicio);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
-}
-
-function mesmoDia(a: Date, b: Date) {
-  return a.toDateString() === b.toDateString();
-}
-
 interface AgendaCalendarioProps {
   consultas?: Consulta[];
-  onNovaConsulta?: (data: Date) => void;
   onConsultaClick?: (c: Consulta) => void;
-  onSalvar?: (dados: Partial<Consulta>, existente: Consulta | null) => Promise<void>;
+  onSalvar?: (dados: Partial<Consulta> & { confirmar?: boolean }, existente: Consulta | null) => Promise<void>;
   onExcluir?: (c: Consulta) => Promise<void>;
 }
 
@@ -89,36 +61,35 @@ export function AgendaCalendario({
   onSalvar,
   onExcluir,
 }: AgendaCalendarioProps) {
-  const [refDate, setRefDate] = useState(new Date());
+  const [refDate, setRefDate] = useState(hojeISO);          // dias em AAAA-MM-DD, no fuso de Brasília
   const [modalAberto, setModalAberto] = useState(false);
-  const [dataSelecionada, setDataSelecionada] = useState<Date | null>(null);
+  const [dataSelecionada, setDataSelecionada] = useState(proximaHoraCheia);
   const [consultaSelecionada, setConsultaSelecionada] = useState<Consulta | null>(null);
 
-  const inicio = semanaInicio(refDate);
-  const dias = diasDaSemana(inicio);
-  const hoje = new Date();
+  const inicio = segundaDaSemana(refDate);
+  const dias = Array.from({ length: 7 }, (_, i) => somaDias(inicio, i));
+  const hoje = hojeISO();
 
   function irSemana(delta: number) {
-    const d = new Date(refDate);
-    d.setDate(d.getDate() + delta * 7);
-    setRefDate(d);
+    setRefDate(somaDias(refDate, delta * 7));
   }
 
-  function abrirNovaConsulta(data: Date) {
-    setDataSelecionada(data);
+  // Sem dia, ou no dia da próxima hora cheia: essa hora. Em outro dia do calendário: 08:00, início do expediente.
+  function abrirNovaConsulta(dia?: string) {
+    const proxima = proximaHoraCheia();
+    setDataSelecionada(!dia || dia === hoje || dia === proxima.dia ? proxima : { dia, hora: "08:00" });
     setConsultaSelecionada(null);
     setModalAberto(true);
   }
 
   function abrirConsulta(c: Consulta) {
     setConsultaSelecionada(c);
-    setDataSelecionada(null);
     setModalAberto(true);
     onConsultaClick?.(c);
   }
 
   const totalSemana = consultas.filter((c) =>
-    dias.some((d) => mesmoDia(d, new Date(c.data_hora)))
+    dias.includes(emBrasilia(c.data_hora).dia)
   ).length;
 
   return (
@@ -131,21 +102,20 @@ export function AgendaCalendario({
             ‹
           </button>
           <span className="text-white font-medium text-sm" suppressHydrationWarning>
-            {inicio.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" })} –{" "}
-            {dias[6].toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })}
+            {dataBR(inicio)} – {dataBR(dias[6])}
           </span>
           <button onClick={() => irSemana(1)}
             className="text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-700 transition-colors text-lg">
             ›
           </button>
-          <button onClick={() => setRefDate(new Date())}
+          <button onClick={() => setRefDate(hojeISO())}
             className="text-xs text-slate-400 hover:text-white border border-slate-600 px-2 py-1 rounded hover:bg-slate-700 transition-colors">
             Hoje
           </button>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-slate-400 text-xs">{totalSemana} consultas esta semana</span>
-          <button onClick={() => abrirNovaConsulta(new Date())}
+          <button onClick={() => abrirNovaConsulta()}
             className="bg-pink-600 hover:bg-pink-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
             + Agendar
           </button>
@@ -155,27 +125,27 @@ export function AgendaCalendario({
       {/* Grid semanal */}
       <div className="grid grid-cols-7 divide-x divide-slate-700">
         {dias.map((dia, i) => {
-          const isHoje = mesmoDia(dia, hoje);
+          const isHoje = dia === hoje;
           const consultasDia = consultas
-            .filter((c) => mesmoDia(new Date(c.data_hora), dia))
+            .filter((c) => emBrasilia(c.data_hora).dia === dia)
             .sort((a, b) => a.data_hora.localeCompare(b.data_hora));
 
           return (
             <div key={i} className={`min-h-[320px] flex flex-col ${isHoje ? "bg-slate-800/50" : ""}`}>
               {/* Cabeçalho do dia */}
-              <div
+              <div title={dataBR(dia)}
                 className={`text-center py-2 border-b border-slate-700 cursor-pointer hover:bg-slate-700/40 transition-colors`}
                 onClick={() => abrirNovaConsulta(dia)}
               >
                 <div className="text-xs text-slate-500 uppercase" suppressHydrationWarning>
-                  {dia.toLocaleDateString("pt-BR", { weekday: "short" })}
+                  {diaSemana(dia).slice(0, 3)}
                 </div>
                 <div className={`text-sm font-semibold mt-0.5 ${
                   isHoje
                     ? "bg-pink-600 text-white w-7 h-7 flex items-center justify-center rounded-full mx-auto"
                     : "text-slate-300"
                 }`}>
-                  {dia.getDate()}
+                  {Number(dia.slice(8))}
                 </div>
               </div>
 
@@ -189,7 +159,7 @@ export function AgendaCalendario({
                   >
                     <div className="flex items-center gap-1">
                       <span className={`inline-block w-1.5 h-1.5 rounded-full ${TIPOS_COR[c.tipo] ?? "bg-slate-500"}`} />
-                      <span className="text-xs text-slate-400">{isoHora(c.data_hora)}</span>
+                      <span className="text-xs text-slate-400">{horaBR(c.data_hora)}</span>
                     </div>
                     <div className="text-xs text-white truncate font-medium leading-tight">
                       {c.paciente}
@@ -229,7 +199,7 @@ export function AgendaCalendario({
       {modalAberto && (
         <AgendaModal
           consulta={consultaSelecionada}
-          dataInicial={dataSelecionada}
+          inicial={dataSelecionada}
           onFechar={() => setModalAberto(false)}
           onSalvar={async (dados) => {
             if (onSalvar) await onSalvar(dados, consultaSelecionada);

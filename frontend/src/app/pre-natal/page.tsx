@@ -12,7 +12,7 @@ export default function PreNatalPage() {
   const [igData, setIgData] = useState<any>(null);
   const [consulta, setConsulta] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"consulta" | "exames">("consulta");
+  const [tab, setTab] = useState<"consulta" | "exames" | "calculadoras">("consulta");
   const [erro, setErro] = useState("");
 
   const limpar = (e: unknown, padrao: string) =>
@@ -63,7 +63,7 @@ export default function PreNatalPage() {
 
         {/* Tabs */}
         <div className="flex gap-2 border-b border-pink-100">
-          {(["consulta", "exames"] as const).map((t) => (
+          {(["consulta", "exames", "calculadoras"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -73,12 +73,13 @@ export default function PreNatalPage() {
                   : "text-slate-400 hover:text-slate-600"
               }`}
             >
-              {t === "consulta" ? "📋 Consulta" : "🧪 Exames"}
+              {{ consulta: "📋 Consulta", exames: "🧪 Exames", calculadoras: "🧮 Calculadoras" }[t]}
             </button>
           ))}
         </div>
 
-        {tab === "consulta" && (
+        {/* As abas só ficam escondidas: ir à calculadora não apaga a consulta digitada */}
+        <div hidden={tab !== "consulta"}>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <ConsultaForm
               onSubmit={registrarConsulta}
@@ -94,14 +95,13 @@ export default function PreNatalPage() {
               <SoapViewer soap={consulta?.soap ?? null} loading={loading} />
             </div>
           </div>
-        )}
+        </div>
 
         {tab === "exames" && igData && (
           <ExamesPanel igSemanas={igData.ig_adotada.semanas} />
         )}
 
-        {/* Calculadoras offline — disponíveis em qualquer aba */}
-        <CalculadorasPanel />
+        <div hidden={tab !== "calculadoras"}><CalculadorasPanel /></div>
       </div>
     </div>
   );

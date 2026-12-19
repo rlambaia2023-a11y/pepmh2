@@ -76,7 +76,7 @@ def prompt_ig_dpp_detalhado(
         f"USG de {data_usg}: {usg_semanas}s{usg_dias}d"
         if usg_semanas else "Não disponível"
     )
-    return f"""Calcule a idade gestacional com critério FEBRASGO:
+    return f"""Calcule a idade gestacional com critério FEBRASGO (datas em dd/mm/aaaa):
 
 DUM: {dum or "Não informada"}
 USG mais recente: {usg_info}

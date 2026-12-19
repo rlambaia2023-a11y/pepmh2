@@ -1,5 +1,6 @@
 "use client";
 
+import { dataBR, hojeISO, somaDias } from "@/lib/datas";
 import { useCallback, useEffect, useState } from "react";
 import { apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 
@@ -20,18 +21,6 @@ const ICONE: Record<string, string> = { simulado: "🏁", flashcards: "🃏", es
 
 export type DestinoCronograma = "simulado" | "flashcards" | "estudo" | "questoes" | "historico";
 
-function hojeISO() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-}
-function somaDias(iso: string, n: number) {
-  const d = new Date(iso + "T12:00:00");
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-function fmtCurta(iso: string) {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-}
 function fmtMin(m: number) {
   return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}min` : ""}` : `${m} min`;
 }
@@ -96,7 +85,7 @@ export function TegoCronograma({ onIr }: { onIr: (destino: DestinoCronograma) =>
               <button onClick={() => setSemana(somaDias(cr.semana_inicio, -7))} aria-label="Semana anterior"
                 className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200">‹</button>
               <h2 className="font-semibold text-white">
-                Semana {fmtCurta(cr.semana_inicio)} a {fmtCurta(cr.semana_fim)}
+                Semana {dataBR(cr.semana_inicio)} a {dataBR(cr.semana_fim)}
               </h2>
               <button onClick={() => setSemana(somaDias(cr.semana_inicio, 7))} aria-label="Próxima semana"
                 className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200">›</button>
@@ -161,7 +150,7 @@ export function TegoCronograma({ onIr }: { onIr: (destino: DestinoCronograma) =>
           <div key={dia.id} className={`${caixa} ${eHoje ? "border-indigo-500" : ""}`}>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-white font-semibold text-sm">
-                {dia.nome} <span className="text-slate-400 font-normal">{fmtCurta(dia.data)}</span>
+                {dia.nome} <span className="text-slate-400 font-normal">{dataBR(dia.data)}</span>
                 {eHoje && <span className="ml-2 text-xs bg-indigo-600 text-white px-2 py-0.5 rounded-full">hoje</span>}
               </h3>
               <span className="text-xs text-slate-500">{fmtMin(tarefas.reduce((s, t) => s + t.minutos, 0))}</span>

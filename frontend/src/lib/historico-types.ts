@@ -1,3 +1,5 @@
+import { dataBR, dataHoraBR } from "./datas";
+
 export type GrandeArea = { total: number; acertos: number; taxa: number | null; meta: number; atingiu_meta: boolean };
 
 export type Historico = {
@@ -38,12 +40,7 @@ export const ROLE_LABEL: Record<string, string> = {
 
 export function fmtData(iso: string | null | undefined, comHora = true) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString("pt-BR", {
-    day: "2-digit", month: "2-digit", year: "2-digit",
-    ...(comHora ? { hour: "2-digit", minute: "2-digit" } : {}),
-    timeZone: "America/Sao_Paulo",
-  });
+  return comHora ? dataHoraBR(iso) : dataBR(iso);
 }
 
 export function fmtTempo(seg: number | null | undefined) {

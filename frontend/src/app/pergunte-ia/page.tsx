@@ -1,5 +1,6 @@
 "use client";
 
+import { dataHoraBR } from "@/lib/datas";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiDelete, apiGet, apiPost } from "@/lib/tego-api";
 
@@ -101,7 +102,7 @@ function Resposta({ item, onApagar }: { item: Item; onApagar?: () => void }) {
       )}
       <div className="row between" style={{ marginTop: 10 }}>
         <span className="tiny muted">
-          {item.created_at ? new Date(item.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : ""}
+          {dataHoraBR(item.created_at)}
         </span>
         <div className="row" style={{ gap: 6 }}>
           <button className="btn sm" onClick={copiar}>{copiado ? "Copiado ✓" : "Copiar"}</button>

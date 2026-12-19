@@ -18,7 +18,9 @@ async def get_pool() -> asyncpg.Pool | None:
         return None
     db_url = db_url.replace("postgres://", "postgresql://", 1)
     try:
-        _pool = await asyncpg.create_pool(db_url, min_size=1, max_size=10)
+        _pool = await asyncpg.create_pool(
+            db_url, min_size=1, max_size=10,
+            server_settings={"timezone": "America/Sao_Paulo"})   # CURRENT_DATE vira o dia de Brasília; TIMESTAMPTZ não muda
         logger.info("Pool DB criado com sucesso.")
     except Exception as exc:
         logger.error("Falha ao criar pool DB: %s", exc)

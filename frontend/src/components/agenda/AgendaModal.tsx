@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { CampoData, CampoHora } from "@/components/CampoData";
+import { emBrasilia, paraInstante } from "@/lib/datas";
+import { TegoApiError } from "@/lib/tego-api";
 import type { Consulta } from "./AgendaCalendario";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import type { PacienteEscolhida } from "@/lib/pacientes";
@@ -33,29 +36,18 @@ const STATUS_LABEL: Record<string, string> = {
 
 interface AgendaModalProps {
   consulta?: Consulta | null;
-  dataInicial?: Date | null;
+  inicial: { dia: string; hora: string };   // sugestão para consulta nova
   onFechar: () => void;
-  onSalvar: (dados: Partial<Consulta>) => void | Promise<void>;
+  onSalvar: (dados: Partial<Consulta> & { confirmar?: boolean }) => void | Promise<void>;
   onExcluir?: () => Promise<void>;
 }
 
-export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExcluir }: AgendaModalProps) {
+export function AgendaModal({ consulta, inicial, onFechar, onSalvar, onExcluir }: AgendaModalProps) {
   const isEdicao = !!consulta;
-
-  // Formato local para input datetime-local
-  function toLocal(dt: string | Date) {
-    const d = typeof dt === "string" ? new Date(dt) : dt;
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  const defaultData = dataInicial
-    ? toLocal(dataInicial)
-    : toLocal(new Date());
 
   const [paciente, setPaciente] = useState<PacienteEscolhida>({ id: consulta?.paciente_id ?? null, nome: consulta?.paciente ?? "" });
   const [tipo, setTipo] = useState(consulta?.tipo ?? "ginecologica");
-  const [dataHora, setDataHora] = useState(consulta ? toLocal(consulta.data_hora) : defaultData);
+  const [quando, setQuando] = useState(consulta ? emBrasilia(consulta.data_hora) : inicial);
   const [duracao, setDuracao] = useState(consulta?.duracao_min ?? 30);
   const [motivo, setMotivo] = useState(consulta?.motivo ?? "");
   const [igPrevista, setIgPrevista] = useState(consulta?.ig_prevista ?? "");
@@ -63,12 +55,14 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
   const [retornoInfo, setRetornoInfo] = useState<{ descricao: string; dias: number } | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erroSalvar, setErroSalvar] = useState("");
+  const [aviso, setAviso] = useState("");   // horário no passado ou ocupado: a pessoa decide
 
-  // Atualiza duração quando tipo muda
-  useEffect(() => {
-    const t = TIPOS.find((t) => t.id === tipo);
+  // Duração sugerida só quando a pessoa troca o tipo: abrir uma consulta não muda a duração gravada
+  function mudarTipo(id: string) {
+    setTipo(id); setAviso("");
+    const t = TIPOS.find((t) => t.id === id);
     if (t) setDuracao(t.duracao);
-  }, [tipo]);
+  }
 
   // Consulta protocolo de retorno para pré-natal
   useEffect(() => {
@@ -97,21 +91,24 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
     finally { setSalvando(false); }
   }
 
-  async function salvar() {
+  async function salvar(confirmar = false) {
     if (!paciente.nome.trim()) { setErroSalvar("Informe o nome da paciente."); return; }
-    setSalvando(true); setErroSalvar("");
+    if (!quando.dia || !quando.hora) { setErroSalvar("Confira a data (dd/mm/aaaa) e a hora (hh:mm, 24h)."); return; }
+    setSalvando(true); setErroSalvar(""); setAviso("");
     try {
       await onSalvar({
         paciente: paciente.nome.trim(),
         paciente_id: paciente.id,
         tipo,
-        data_hora: new Date(dataHora).toISOString(),
+        data_hora: paraInstante(quando.dia, quando.hora),
         duracao_min: duracao,
         motivo,
         ig_prevista: igPrevista || undefined,
         status,
+        confirmar,
       });
     } catch (e) {
+      if (e instanceof TegoApiError && e.status === 409) { setAviso(e.message); return; }
       setErroSalvar(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
       setSalvando(false);
@@ -145,7 +142,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
             <label className="block text-xs text-slate-400 mb-1">Tipo de consulta</label>
             <select
               value={tipo}
-              onChange={(e) => setTipo(e.target.value)}
+              onChange={(e) => mudarTipo(e.target.value)}
               className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-pink-500"
             >
               {TIPOS.map((t) => (
@@ -155,22 +152,23 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
           </div>
 
           {/* Data/Hora + Duração */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Data e hora</label>
-              <input
-                type="datetime-local"
-                value={dataHora}
-                onChange={(e) => setDataHora(e.target.value)}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-pink-500"
-              />
+              <label htmlFor="ag-data" className="block text-xs text-slate-400 mb-1">Data</label>
+              <CampoData id="ag-data" value={quando.dia} onChange={(dia) => { setQuando((q) => ({ ...q, dia })); setAviso(""); }}
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-pink-500" />
+            </div>
+            <div>
+              <label htmlFor="ag-hora" className="block text-xs text-slate-400 mb-1">Hora (24h)</label>
+              <CampoHora id="ag-hora" value={quando.hora} onChange={(hora) => { setQuando((q) => ({ ...q, hora })); setAviso(""); }}
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-pink-500" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">Duração (min)</label>
               <input
                 type="number"
                 value={duracao}
-                onChange={(e) => setDuracao(Number(e.target.value))}
+                onChange={(e) => { setDuracao(Number(e.target.value)); setAviso(""); }}
                 min={5}
                 step={5}
                 className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-pink-500"
@@ -231,6 +229,16 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
           <div className="mx-6 mb-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erroSalvar}</div>
         )}
 
+        {aviso && (
+          <div role="alert" className="mx-6 mb-2 bg-amber-900/40 border border-amber-600 text-amber-100 text-sm rounded-lg px-3 py-2 space-y-2">
+            <p>⚠️ {aviso}</p>
+            <button onClick={() => salvar(true)} disabled={salvando}
+              className="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium">
+              {isEdicao ? "Salvar mesmo assim" : "Agendar mesmo assim"}
+            </button>
+          </div>
+        )}
+
         {/* Rodapé */}
         <div className="flex gap-3 px-6 py-4 border-t border-slate-700">
           {isEdicao && onExcluir && (
@@ -244,7 +252,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
             Cancelar
           </button>
           <button
-            onClick={salvar}
+            onClick={() => salvar()}
             disabled={salvando || !paciente.nome.trim()}
             className="flex-1 bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 text-white py-2 rounded-lg text-sm font-medium transition-colors"
           >

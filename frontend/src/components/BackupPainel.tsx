@@ -1,5 +1,6 @@
 'use client';
 // Backup do banco no painel do master: baixar, salvar no Google Drive e mandar por e-mail.
+import { dataHoraBR } from '@/lib/datas';
 import React, { useEffect, useState } from 'react';
 
 type Registro = { origem: string; tamanho_bytes: number | null; total_linhas: number | null; ok: boolean; detalhe: string | null; criado_em: string };
@@ -153,7 +154,7 @@ export default function BackupPainel() {
       <p style={{ margin: '0 0 .9rem', fontSize: '.82rem', color: '#666' }}>
         {status?.automatico
           ? <>Cópia automática todo dia às {String(status.hora).padStart(2, '0')}h, enviada por e-mail para <b>{status.email_destino}</b>.
-              {' '}Última: {ultimoAuto ? new Date(ultimoAuto.criado_em).toLocaleString('pt-BR') : 'ainda não saiu'}.</>
+              {' '}Última: {ultimoAuto ? dataHoraBR(ultimoAuto.criado_em) : 'ainda não saiu'}.</>
           : 'A cópia automática por e-mail está desligada.'}
       </p>
 
@@ -183,7 +184,7 @@ export default function BackupPainel() {
                     const ruim = ['blocked', 'hardBounces', 'softBounces', 'spam', 'invalid', 'error'].includes(e.evento);
                     return (
                       <li key={i} style={{ color: ruim ? '#c0392b' : e.evento === 'delivered' ? '#16a34a' : '#444' }}>
-                        {new Date(e.data).toLocaleString('pt-BR')} · {e.assunto} · <b>{e.situacao}</b>{e.motivo ? ` — ${e.motivo}` : ''}
+                        {dataHoraBR(e.data)} · {e.assunto} · <b>{e.situacao}</b>{e.motivo ? ` — ${e.motivo}` : ''}
                       </li>
                     );
                   })}
@@ -235,7 +236,7 @@ export default function BackupPainel() {
           <ul style={{ margin: '.4rem 0 0', paddingLeft: '1rem', fontSize: '.78rem', color: '#555' }}>
             {status.ultimos.map((u, i) => (
               <li key={i}>
-                {u.ok ? '✅' : '❌'} {new Date(u.criado_em).toLocaleString('pt-BR')} · {ORIGEM[u.origem] || u.origem} · {mb(u.tamanho_bytes)}
+                {u.ok ? '✅' : '❌'} {dataHoraBR(u.criado_em)} · {ORIGEM[u.origem] || u.origem} · {mb(u.tamanho_bytes)}
                 {!u.ok && u.detalhe ? ` · ${u.detalhe}` : ''}
               </li>
             ))}

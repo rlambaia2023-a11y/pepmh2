@@ -1,10 +1,13 @@
 import logging
+
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date, datetime, time, timedelta
 
 from app.api.auth import get_usuario_atual
+from app.services.datas import ler_instante
 from app.services.db import get_pool
 from app.services.pacientes import resolver_paciente
 from app.services.agenda import (
@@ -14,6 +17,7 @@ from app.services.agenda import (
     gerar_retornos_prenatal,
     gerar_mensagem_lembrete,
     contar_disponibilidade,
+    aviso_horario,
 )
 
 router = APIRouter()
@@ -115,6 +119,7 @@ async def gerar_todos_retornos(req: RetornosGestacaoReq):
 
 STATUS_CONSULTA = {"agendada", "confirmada", "em_atendimento", "realizada",
                    "cancelada_medico", "cancelada_paciente", "falta"}
+STATUS_LIVRES = {"cancelada_medico", "cancelada_paciente", "falta"}   # não ocupam o horário
 
 
 class CriarConsultaReq(BaseModel):
@@ -129,12 +134,13 @@ class CriarConsultaReq(BaseModel):
     status: str = "agendada"
     gestacao_id: Optional[str] = None
     origem: str = "medico"
+    confirmar: bool = False                    # agenda mesmo no passado ou em horário ocupado
 
 
 def _dt(valor: str) -> datetime:
     try:
-        return datetime.fromisoformat(valor.replace("Z", "+00:00"))
-    except (AttributeError, ValueError):
+        return ler_instante(valor)
+    except ValueError:
         raise HTTPException(400, "Data e hora inválidas.")
 
 
@@ -167,13 +173,17 @@ async def criar_consulta(req: CriarConsultaReq, usuario=Depends(get_usuario_atua
     if not nome:
         raise HTTPException(400, "Informe o nome da paciente.")
     status = req.status if req.status in STATUS_CONSULTA else "agendada"
-    duracao = req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]
+    duracao = max(5, min(480, req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]))
+    inicio = _dt(req.data_hora)
+    if not req.confirmar and status not in STATUS_LIVRES:
+        if aviso := await aviso_horario(pool, usuario["id"], inicio, duracao):
+            raise HTTPException(409, aviso)
     row = await pool.fetchrow(
         """INSERT INTO agenda_usuario
              (usuario_id, titulo, tipo, data_hora, duracao_min, status, paciente_nome, motivo, ig_prevista, paciente_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING *""",
-        usuario["id"], (req.motivo or TIPOS_CONSULTA[req.tipo]["label"])[:200], req.tipo, _dt(req.data_hora),
+        usuario["id"], (req.motivo or TIPOS_CONSULTA[req.tipo]["label"])[:200], req.tipo, inicio,
         duracao, status, nome, (req.motivo or "").strip() or None, (req.ig_prevista or "").strip() or None,
         pac_id,
     )
@@ -200,6 +210,7 @@ async def minha_agenda(inicio: Optional[str] = None, fim: Optional[str] = None,
 
 
 class AtualizarConsultaReq(BaseModel):
+    confirmar: bool = False
     paciente: Optional[str] = None
     paciente_id: Optional[str] = None
     tipo: Optional[str] = None
@@ -208,6 +219,28 @@ class AtualizarConsultaReq(BaseModel):
     motivo: Optional[str] = None
     ig_prevista: Optional[str] = None
     status: Optional[str] = None
+
+
+async def _conferir_mudanca(pool, usuario_id, consulta_id: str, campos: dict):
+    """Só avisa quando a mudança mexe no horário: anotar ou trocar o status de consulta antiga não gera aviso."""
+    try:
+        atual = await pool.fetchrow(
+            "SELECT id, data_hora, duracao_min, status FROM agenda_usuario WHERE id = $1::uuid AND usuario_id = $2",
+            consulta_id, usuario_id)
+    except asyncpg.DataError:
+        atual = None
+    if not atual:
+        raise HTTPException(404, "Consulta não encontrada.")
+    novo = {**dict(atual), **campos}
+    if novo["status"] in STATUS_LIVRES:
+        return
+    mudou_hora = novo["data_hora"] != atual["data_hora"]
+    if not (mudou_hora or novo["duracao_min"] != atual["duracao_min"] or atual["status"] in STATUS_LIVRES):
+        return
+    aviso = await aviso_horario(pool, usuario_id, novo["data_hora"], novo["duracao_min"] or 30,
+                                ignorar=atual["id"], conferir_passado=mudou_hora)
+    if aviso:
+        raise HTTPException(409, aviso)
 
 
 @router.patch("/consulta/{consulta_id}")
@@ -238,6 +271,8 @@ async def atualizar_consulta(consulta_id: str, req: AtualizarConsultaReq, usuari
         campos["status"] = req.status
     if not campos:
         raise HTTPException(400, "Nada para alterar.")
+    if not req.confirmar:
+        await _conferir_mudanca(pool, usuario["id"], consulta_id, campos)
     sets = ", ".join(f"{k} = ${i + 3}" for i, k in enumerate(campos))
     try:
         row = await pool.fetchrow(

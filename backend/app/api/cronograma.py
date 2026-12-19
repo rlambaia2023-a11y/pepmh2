@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.api.auth import get_usuario_atual
 from app.services.cronograma import DIAS, HORAS_PADRAO, NOMES_DIAS, gerar_plano, segunda_da_semana
+from app.services.datas import hoje_br
 from app.services.db import get_pool
 from app.services.historico import resumo_usuario
 
@@ -29,7 +30,7 @@ async def _pool():
 
 def _semana(param: Optional[str]) -> date:
     if not param:
-        return segunda_da_semana(date.today())
+        return segunda_da_semana(hoje_br())
     try:
         return segunda_da_semana(date.fromisoformat(param))
     except ValueError:

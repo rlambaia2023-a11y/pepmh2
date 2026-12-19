@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { CampoData, CampoHora } from "@/components/CampoData";
+import { dataBR, horaBR, paraInstante, proximaHoraCheia } from "@/lib/datas";
 import { apiGet, apiPost } from "@/lib/tego-api";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import type { PacienteEscolhida } from "@/lib/pacientes";
@@ -59,11 +61,7 @@ export default function TeleconsultaPage() {
     return () => clearInterval(t);
   }, [carregar]);
   const [novoPaciente, setNovoPaciente] = useState<PacienteEscolhida>({ id: null, nome: "" });
-  const [novaData, setNovaData] = useState(() => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
-  });
+  const [quando, setQuando] = useState(proximaHoraCheia);
 
   // Link do Google Meet do médico: fica guardado neste aparelho para as próximas consultas
   const [linkMeet, setLinkMeet] = useState("");
@@ -77,12 +75,13 @@ export default function TeleconsultaPage() {
 
   async function criarSessao() {
     if (!novoPaciente.nome.trim()) return;
+    if (!quando.dia || !quando.hora) { setErro("Confira a data (dd/mm/aaaa) e a hora (hh:mm, 24h)."); return; }
     setCriando(true); setErro("");
     try {
       await apiPost("/api/teleconsulta/criar", {
         nome_pac: novoPaciente.nome.trim(),
         paciente_id: novoPaciente.id,
-        agendada_para: new Date(novaData).toISOString(),
+        agendada_para: paraInstante(quando.dia, quando.hora),
         link_meet: linkMeet.trim() || null,
       });
       try { localStorage.setItem("mt_link_meet", linkMeet.trim()); } catch {}
@@ -156,12 +155,15 @@ export default function TeleconsultaPage() {
             <div className="flex-[2] min-w-[200px]">
               <PacienteBusca value={novoPaciente} onChange={setNovoPaciente} escuro />
             </div>
-            <input
-              type="datetime-local"
-              value={novaData}
-              onChange={(e) => setNovaData(e.target.value)}
-              className="flex-1 min-w-[180px] bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <div className="w-32">
+              <label htmlFor="tc-data" className="sr-only">Data</label>
+              <CampoData id="tc-data" value={quando.dia} onChange={(dia) => setQuando((q) => ({ ...q, dia }))}
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div className="w-20">
+              <CampoHora id="tc-hora" value={quando.hora} onChange={(hora) => setQuando((q) => ({ ...q, hora }))}
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
             <button
               onClick={criarSessao}
               disabled={criando || !novoPaciente.nome.trim()}
@@ -190,8 +192,8 @@ export default function TeleconsultaPage() {
           <div className="divide-y divide-slate-700/50">
             {sessoes.map((s) => {
               const st = STATUS_LABEL[s.status] ?? { label: s.status, cor: "text-slate-400" };
-              const hora = new Date(s.agendada_para).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-              const data = new Date(s.agendada_para).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+              const hora = horaBR(s.agendada_para);
+              const data = dataBR(s.agendada_para);
               const linkPac = `/teleconsulta/sala/${s.link_token}`;
 
               return (

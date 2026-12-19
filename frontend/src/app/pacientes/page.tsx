@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { PacienteModal } from "@/components/pacientes/PacienteModal";
 import { apiGet, apiPatch } from "@/lib/tego-api";
-import { cpfBR, dataBR, type Paciente } from "@/lib/pacientes";
+import { dataBR, dataHoraBR } from "@/lib/datas";
+import { cpfBR, type Paciente } from "@/lib/pacientes";
 
 type Evento = { origem: string; id: string; quando: string | null; tipo: string | null; resumo: string | null };
 
@@ -105,7 +106,7 @@ export default function PacientesPage() {
                 <div key={h.origem + h.id} className="border-t border-slate-100 py-2 text-sm">
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-700">{ORIGEM[h.origem] ?? h.origem}{h.tipo ? ` · ${h.tipo.replace(/_/g, " ")}` : ""}</span>
-                    <span className="text-xs text-slate-500">{h.quando ? new Date(h.quando).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : ""}</span>
+                    <span className="text-xs text-slate-500">{dataHoraBR(h.quando)}</span>
                   </div>
                   {h.resumo && <p className="text-xs text-slate-500 truncate">{h.resumo}</p>}
                 </div>

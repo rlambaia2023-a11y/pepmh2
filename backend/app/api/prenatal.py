@@ -10,6 +10,7 @@ from app.services.prenatal import (
     gerar_alertas, diagnosticar_dmg,
 )
 from app.services.medgemma import gerar_resposta
+from app.services.datas import data_br, hoje_br
 from app.services.db import get_pool
 from app.services.pacientes import resolver_paciente
 from app.api.auth import get_usuario_atual
@@ -44,7 +45,7 @@ async def calcular_ig(req: IgRequest, usuario=Depends(get_usuario_atual)):
         except (TypeError, ValueError):
             raise HTTPException(400, f"{nome} inválida. Use o formato AAAA-MM-DD.")
 
-    hoje = _data(req.data_consulta, "Data da consulta") if req.data_consulta else date.today()
+    hoje = _data(req.data_consulta, "Data da consulta") if req.data_consulta else hoje_br()
 
     ig_dum = None
     if req.dum:
@@ -73,8 +74,8 @@ async def calcular_ig(req: IgRequest, usuario=Depends(get_usuario_atual)):
 
     # Texto explicativo da IA
     prompt = prompt_ig_dpp_detalhado(
-        req.dum, req.usg_semanas, req.usg_dias, req.data_usg,
-        hoje.isoformat(),
+        data_br(dum) if req.dum else None, req.usg_semanas, req.usg_dias, data_br(data_usg) if ig_usg else None,
+        data_br(hoje),
     )
     explicacao, fonte = await gerar_resposta(prompt, SYSTEM_PRENATAL)
 
@@ -129,7 +130,7 @@ class ConsultaRequest(BaseModel):
 @router.post("/consulta")
 async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_atual)):
     from app.services.prenatal import IdadeGestacional
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     if not req.texto_livre.strip():
         raise HTTPException(400, "Descreva a consulta no campo de texto.")
@@ -145,7 +146,7 @@ async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_a
         semanas=req.ig_semanas,
         dias=req.ig_dias,
         metodo="informado",
-        dpp=date.today() + timedelta(days=(280 - req.ig_semanas * 7 - req.ig_dias)),
+        dpp=hoje_br() + timedelta(days=(280 - req.ig_semanas * 7 - req.ig_dias)),
     )
 
     alertas = gerar_alertas(

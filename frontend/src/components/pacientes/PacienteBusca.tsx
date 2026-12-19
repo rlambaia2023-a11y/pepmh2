@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { apiGet, apiPost } from "@/lib/tego-api";
-import { cpfBR, dataBR, type Paciente, type PacienteEscolhida } from "@/lib/pacientes";
+import { dataBR } from "@/lib/datas";
+import { cpfBR, type Paciente, type PacienteEscolhida } from "@/lib/pacientes";
 
 interface Props {
   id?: string;

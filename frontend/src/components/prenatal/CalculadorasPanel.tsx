@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CampoData } from "@/components/CampoData";
 import {
   calcularIGporDUM,
   calcularIGporUSG,
@@ -31,7 +32,7 @@ function TabIGDum() {
 
   function calcular() {
     setErro("");
-    if (!dum) { setErro("Informe a DUM."); return; }
+    if (!dum) { setErro("Informe a DUM em dd/mm/aaaa."); return; }
     try { setResultado(calcularIGporDUM(dum)); }
     catch (e) { setResultado(null); setErro(e instanceof Error ? e.message : "Data inválida."); }
   }
@@ -39,15 +40,11 @@ function TabIGDum() {
   return (
     <div className="space-y-4">
       <div>
-        <label className="block text-xs font-medium text-slate-600 mb-1">
+        <label htmlFor="calc-dum" className="block text-xs font-medium text-slate-600 mb-1">
           Data da Última Menstruação
         </label>
-        <input
-          type="date"
-          value={dum}
-          onChange={(e) => setDum(e.target.value)}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-pink-300"
-        />
+        <CampoData id="calc-dum" value={dum} onChange={(iso) => { setDum(iso); setResultado(null); }}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-pink-300" />
       </div>
       {erro && <p className="text-xs text-red-600">{erro}</p>}
       <button
@@ -98,13 +95,9 @@ function TabIGUsg() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Data do Ultrassom</label>
-          <input
-            type="date"
-            value={dataUsg}
-            onChange={(e) => setDataUsg(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-pink-300"
-          />
+          <label htmlFor="calc-usg" className="block text-xs font-medium text-slate-600 mb-1">Data do Ultrassom</label>
+          <CampoData id="calc-usg" value={dataUsg} onChange={(iso) => { setDataUsg(iso); setResultado(null); }}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-pink-300" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-600 mb-1">Semanas no laudo</label>

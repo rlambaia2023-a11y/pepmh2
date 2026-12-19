@@ -1,5 +1,6 @@
 "use client";
 
+import { dataHoraBR, emBrasilia, hojeISO, horaBR, paraInstante, somaDias } from "@/lib/datas";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/tego-api";
@@ -9,9 +10,6 @@ type Consulta = { id: string; paciente: string; tipo: string; data_hora: string;
 type Painel = { ia_ativa: boolean; ia_provedores: string[]; tego_questoes: number | null; prenatal_ativos: number | null };
 
 const CANCELADAS = new Set(["cancelada_medico", "cancelada_paciente", "falta"]);
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-const diaHora = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 function KpiCard({ label, value, sub, color = "" }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -26,7 +24,7 @@ function KpiCard({ label, value, sub, color = "" }: { label: string; value: Reac
 function Linha({ c, comDia }: { c: Consulta; comDia?: boolean }) {
   return (
     <Link href="/agenda" className="row" style={{ justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid var(--line, #eee)", color: "inherit", textDecoration: "none" }}>
-      <span><b>{comDia ? diaHora(c.data_hora) : hora(c.data_hora)}</b> · {c.paciente || "Sem nome"}</span>
+      <span><b>{comDia ? dataHoraBR(c.data_hora) : horaBR(c.data_hora)}</b> · {c.paciente || "Sem nome"}</span>
       <span className="tiny muted">{c.tipo.replace(/_/g, "-")}{c.status === "confirmada" ? " · confirmada" : ""}</span>
     </Link>
   );
@@ -42,19 +40,18 @@ export default function InicioPainel() {
     apiGet<Painel>("/api/ia/painel").then(setPainel).catch(() => setPainel(null));
     if (!ehClinico(perfilLocal())) return;       // aluno e mentor não têm agenda clínica
     setClinico(true);
-    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-    const fim = new Date(hoje); fim.setDate(fim.getDate() + 8);
-    const q = `?inicio=${encodeURIComponent(hoje.toISOString())}&fim=${encodeURIComponent(fim.toISOString())}`;
+    const hoje = hojeISO();
+    const q = `?inicio=${paraInstante(hoje, "00:00")}&fim=${paraInstante(somaDias(hoje, 8), "00:00")}`;
     apiGet<{ consultas: Consulta[] }>(`/api/agenda/minha-agenda${q}`)
       .then(r => setConsultas((r.consultas || []).filter(c => !CANCELADAS.has(c.status))))
       .catch(e => { setConsultas([]); setErro(e?.message || "Não foi possível carregar a agenda."); });
   }, []);
 
   const agora = Date.now();
-  const fimHoje = new Date(); fimHoje.setHours(23, 59, 59, 999);
-  const deHoje = (consultas || []).filter(c => new Date(c.data_hora).getTime() <= fimHoje.getTime());
+  const hoje = hojeISO();
+  const deHoje = (consultas || []).filter(c => emBrasilia(c.data_hora).dia <= hoje);
   const proximo = deHoje.find(c => new Date(c.data_hora).getTime() >= agora - 30 * 60 * 1000 && c.status !== "realizada");
-  const proximos7 = (consultas || []).filter(c => new Date(c.data_hora).getTime() > fimHoje.getTime());
+  const proximos7 = (consultas || []).filter(c => emBrasilia(c.data_hora).dia > hoje);
   const confirmadas = deHoje.filter(c => c.status === "confirmada").length;
   const carregando = consultas === null;
 
@@ -76,7 +73,7 @@ export default function InicioPainel() {
             <div style={{ padding: "12px 0" }}>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{proximo.paciente || "Sem nome"}</div>
               <div className="muted small" style={{ margin: "4px 0 12px" }}>
-                Hoje às {hora(proximo.data_hora)} · {proximo.tipo.replace(/_/g, "-")}{proximo.motivo ? ` · ${proximo.motivo}` : ""}
+                Hoje às {horaBR(proximo.data_hora)} · {proximo.tipo.replace(/_/g, "-")}{proximo.motivo ? ` · ${proximo.motivo}` : ""}
               </div>
               <Link href="/agenda" className="btn primary sm">Abrir na agenda</Link>
             </div>

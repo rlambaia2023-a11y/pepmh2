@@ -7,6 +7,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
+from app.services.datas import hoje_br
 from app.services.tego import AREAS_TEGO
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ async def _preferencias(pool, uid) -> dict:
     dias = None
     if data_prova:
         try:
-            dias = (date.fromisoformat(data_prova) - date.today()).days
+            dias = (date.fromisoformat(data_prova) - hoje_br()).days
         except ValueError:
             data_prova = None
     return {"data_prova": data_prova, "dias_ate_prova": dias}

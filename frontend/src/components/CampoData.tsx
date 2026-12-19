@@ -1,17 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dataBR } from "@/lib/pacientes";
-
-/** "dd/mm/aaaa" → "AAAA-MM-DD"; null se a data não existir (31/02, por exemplo). */
-export function paraISO(br: string): string | null {
-  const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return null;
-  const [dia, mes, ano] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const d = new Date(Date.UTC(ano, mes - 1, dia));
-  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null;
-  return `${m[3]}-${m[2]}-${m[1]}`;
-}
+import { dataBR, horaValida, paraISO } from "@/lib/datas";
 
 interface Props {
   id?: string;
@@ -39,6 +29,35 @@ export function CampoData({ id, value, onChange, className }: Props) {
       <input id={id} value={texto} onChange={(e) => digitar(e.target.value)} placeholder="dd/mm/aaaa"
         inputMode="numeric" autoComplete="off" aria-invalid={invalida} className={className} />
       {invalida && <p className="text-xs text-red-600 mt-1">Esta data não existe.</p>}
+    </>
+  );
+}
+
+interface PropsHora {
+  id?: string;
+  value: string;                      // HH:MM ou ""
+  onChange: (hora: string, valida: boolean) => void;
+  className?: string;
+}
+
+/** Hora sempre em 24h (o campo nativo mostra AM/PM em navegador em inglês). */
+export function CampoHora({ id, value, onChange, className }: PropsHora) {
+  const [texto, setTexto] = useState(value);
+  useEffect(() => { if (value) setTexto(value); }, [value]);
+  const invalida = texto.length === 5 && !horaValida(texto);
+
+  function digitar(v: string) {
+    const n = v.replace(/\D/g, "").slice(0, 4);
+    const t = [n.slice(0, 2), n.slice(2)].filter(Boolean).join(":");
+    setTexto(t);
+    onChange(horaValida(t) ? t : "", horaValida(t));
+  }
+
+  return (
+    <>
+      <input id={id} value={texto} onChange={(e) => digitar(e.target.value)} placeholder="hh:mm"
+        inputMode="numeric" autoComplete="off" aria-label="Hora" aria-invalid={invalida} className={className} />
+      {invalida && <p className="text-xs text-red-600 mt-1">Hora inválida. Use de 00:00 a 23:59.</p>}
     </>
   );
 }
