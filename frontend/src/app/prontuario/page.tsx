@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ProntuarioForm } from "@/components/ProntuarioForm";
 import { SoapViewer } from "@/components/SoapViewer";
 import { apiGet, apiPost } from "@/lib/tego-api";
+import type { PacienteEscolhida } from "@/lib/pacientes";
 
-type Dados = { texto: string; tipo: string; paciente?: string; historico?: Record<string, unknown> };
+type Dados = { texto: string; tipo: string; paciente: PacienteEscolhida; historico?: Record<string, unknown> };
 type Item = { id: string; paciente_nome: string | null; tipo: string; resumo: string; created_at: string };
 type Completo = Item & { texto_livre: string; soap: string | null };
 
@@ -54,7 +55,7 @@ export default function ProntuarioPage() {
     setSalvando(true); setErro("");
     try {
       const r = await apiPost<{ id: string }>("/api/prontuario/criar", {
-        paciente_nome: ultimo.paciente, tipo: ultimo.tipo, texto_livre: ultimo.texto,
+        paciente_id: ultimo.paciente.id, paciente_nome: ultimo.paciente.nome, tipo: ultimo.tipo, texto_livre: ultimo.texto,
         historico: ultimo.historico, soap, fonte,
       });
       setSalvo(r.id);
@@ -78,8 +79,8 @@ export default function ProntuarioPage() {
             <p className="text-slate-500 text-sm">Prontuário Inteligente — Ginecologia e Obstetrícia</p>
           </div>
           {fonte && fonte !== "unavailable" && (
-            <span className={`text-xs px-3 py-1 rounded-full font-medium ${fonte === "gemini" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"}`}>
-              {fonte === "gemini" ? "🔵 Gemini" : "🟣 Claude (reserva)"}
+            <span className="text-xs px-3 py-1 rounded-full font-medium bg-blue-100 text-blue-700">
+              🔵 Gemini
             </span>
           )}
         </div>
@@ -96,6 +97,7 @@ export default function ProntuarioPage() {
                   className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium">
                   {salvo ? "Salvo no prontuário ✓" : salvando ? "Salvando…" : "💾 Salvar no prontuário"}
                 </button>
+                <span className="text-xs text-slate-700">Paciente: <b>{ultimo?.paciente.nome.trim() || "não identificada"}</b></span>
                 <span className="text-xs text-slate-500">Revise o SOAP antes de salvar: a IA pode errar.</span>
               </div>
             )}

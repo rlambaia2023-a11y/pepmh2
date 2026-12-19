@@ -52,6 +52,7 @@ r=c.post(f"/api/relatos/{rid}/analisar",headers=al)
 check("IA fora do ar não apaga a análise anterior", r.status_code==503 and sql(f"select analise_ia from relatos_clinicos where id='{rid}'")=="análise boa", r.text)
 check("aula com professor vazio salva", c.post("/api/mentoria/aulas",headers=al,json={"titulo":"Aula","data_aula":"2026-12-01T10:00:00","professor_id":"","sala_id":""}).status_code==200)
 check("aula com professor inválido = 400", c.post("/api/mentoria/aulas",headers=al,json={"titulo":"Aula","data_aula":"2026-12-01T10:00:00","professor_id":"xx"}).status_code==400)
-check("atendimento com data inválida = 400", c.post("/api/teleconsulta/atendimento",headers=al,json={"paciente_nome":"P","data_hora":"ontem"}).status_code==400)
+check("aluno não registra atendimento = 403", c.post("/api/teleconsulta/atendimento",headers=al,json={"paciente_nome":"P","data_hora":"ontem"}).status_code==403)
+check("atendimento com data inválida = 400", c.post("/api/teleconsulta/atendimento",headers=adm,json={"paciente_nome":"P","data_hora":"ontem"}).status_code==400)
 
 print(f"\nRESULTADO: {ok} ok, {fail} falhas"); sys.exit(1 if fail else 0)

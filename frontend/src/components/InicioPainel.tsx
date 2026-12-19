@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/tego-api";
+import { ehClinico, perfilLocal } from "@/lib/perfis";
 
 type Consulta = { id: string; paciente: string; tipo: string; data_hora: string; status: string; motivo?: string };
 type Painel = { ia_ativa: boolean; ia_provedores: string[]; tego_questoes: number | null; prenatal_ativos: number | null };
@@ -35,15 +36,18 @@ export default function InicioPainel() {
   const [consultas, setConsultas] = useState<Consulta[] | null>(null);
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState("");
+  const [clinico, setClinico] = useState(false);
 
   useEffect(() => {
+    apiGet<Painel>("/api/ia/painel").then(setPainel).catch(() => setPainel(null));
+    if (!ehClinico(perfilLocal())) return;       // aluno e mentor não têm agenda clínica
+    setClinico(true);
     const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
     const fim = new Date(hoje); fim.setDate(fim.getDate() + 8);
     const q = `?inicio=${encodeURIComponent(hoje.toISOString())}&fim=${encodeURIComponent(fim.toISOString())}`;
     apiGet<{ consultas: Consulta[] }>(`/api/agenda/minha-agenda${q}`)
       .then(r => setConsultas((r.consultas || []).filter(c => !CANCELADAS.has(c.status))))
       .catch(e => { setConsultas([]); setErro(e?.message || "Não foi possível carregar a agenda."); });
-    apiGet<Painel>("/api/ia/painel").then(setPainel).catch(() => setPainel(null));
   }, []);
 
   const agora = Date.now();
@@ -53,6 +57,15 @@ export default function InicioPainel() {
   const proximos7 = (consultas || []).filter(c => new Date(c.data_hora).getTime() > fimHoje.getTime());
   const confirmadas = deHoje.filter(c => c.status === "confirmada").length;
   const carregando = consultas === null;
+
+  if (!clinico) {
+    return (
+      <div className="kpi-grid">
+        <KpiCard label="TEGO questões" value={painel?.tego_questoes ?? "—"} sub="no banco + geradas pela IA" color="warn" />
+        <KpiCard label="IA" value={painel ? (painel.ia_ativa ? "Ativa" : "Sem chave") : "…"} sub={painel?.ia_provedores?.join(" · ")} color="ok" />
+      </div>
+    );
+  }
 
   return (
     <>

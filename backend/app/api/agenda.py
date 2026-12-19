@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
+from app.services.pacientes import resolver_paciente
 from app.services.agenda import (
     TIPOS_CONSULTA,
     gerar_slots_dia,
@@ -119,7 +120,7 @@ STATUS_CONSULTA = {"agendada", "confirmada", "em_atendimento", "realizada",
 class CriarConsultaReq(BaseModel):
     paciente_nome: Optional[str] = None
     paciente: Optional[str] = None             # nome usado pela tela
-    paciente_id: Optional[str] = None          # compatibilidade
+    paciente_id: Optional[str] = None          # ficha em pacientes_usuario (opcional)
     tipo: str
     data_hora: str                             # ISO datetime
     duracao_min: Optional[int] = None
@@ -142,7 +143,8 @@ def _consulta(r) -> dict:
     if status == "agendado":
         status = "agendada"
     return {
-        "id": str(r["id"]), "paciente": r["paciente_nome"] or "", "tipo": r["tipo"],
+        "id": str(r["id"]), "paciente": r["paciente_nome"] or "",
+        "paciente_id": str(r["paciente_id"]) if r["paciente_id"] else None, "tipo": r["tipo"],
         "data_hora": r["data_hora"].isoformat(), "duracao_min": r["duracao_min"], "status": status,
         "motivo": r["motivo"] or "", "ig_prevista": r["ig_prevista"] or None,
         "cor": TIPOS_CONSULTA.get(r["tipo"], {}).get("cor"),
@@ -160,19 +162,20 @@ async def _pool():
 async def criar_consulta(req: CriarConsultaReq, usuario=Depends(get_usuario_atual)):
     if req.tipo not in TIPOS_CONSULTA:
         raise HTTPException(400, f"Tipo inválido. Válidos: {list(TIPOS_CONSULTA)}")
-    nome = (req.paciente_nome or req.paciente or "").strip()
+    pool = await _pool()
+    pac_id, nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome or req.paciente)
     if not nome:
         raise HTTPException(400, "Informe o nome da paciente.")
     status = req.status if req.status in STATUS_CONSULTA else "agendada"
     duracao = req.duracao_min or TIPOS_CONSULTA[req.tipo]["duracao"]
-    pool = await _pool()
     row = await pool.fetchrow(
         """INSERT INTO agenda_usuario
-             (usuario_id, titulo, tipo, data_hora, duracao_min, status, paciente_nome, motivo, ig_prevista)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             (usuario_id, titulo, tipo, data_hora, duracao_min, status, paciente_nome, motivo, ig_prevista, paciente_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING *""",
         usuario["id"], (req.motivo or TIPOS_CONSULTA[req.tipo]["label"])[:200], req.tipo, _dt(req.data_hora),
         duracao, status, nome, (req.motivo or "").strip() or None, (req.ig_prevista or "").strip() or None,
+        pac_id,
     )
     return {"status": "agendado", **_consulta(row), "consulta": _consulta(row)}
 
@@ -198,6 +201,7 @@ async def minha_agenda(inicio: Optional[str] = None, fim: Optional[str] = None,
 
 class AtualizarConsultaReq(BaseModel):
     paciente: Optional[str] = None
+    paciente_id: Optional[str] = None
     tipo: Optional[str] = None
     data_hora: Optional[str] = None
     duracao_min: Optional[int] = None
@@ -210,10 +214,12 @@ class AtualizarConsultaReq(BaseModel):
 async def atualizar_consulta(consulta_id: str, req: AtualizarConsultaReq, usuario=Depends(get_usuario_atual)):
     pool = await _pool()
     campos: dict = {}
-    if req.paciente is not None:
-        if not req.paciente.strip():
+    if req.paciente_id or req.paciente is not None:
+        # nome novo sem ficha desfaz o vínculo: o registro nunca aponta para outra pessoa
+        pac_id, nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente)
+        if not nome:
             raise HTTPException(400, "Informe o nome da paciente.")
-        campos["paciente_nome"] = req.paciente.strip()
+        campos["paciente_id"], campos["paciente_nome"] = pac_id, nome
     if req.tipo is not None:
         if req.tipo not in TIPOS_CONSULTA:
             raise HTTPException(400, "Tipo inválido.")

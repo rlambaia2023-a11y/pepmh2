@@ -3,9 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Rodape, { SLOGAN } from './Rodape';
+import { ehClinico, ehRotaClinica } from '@/lib/perfis';
 
 const NAV_BASE = [
   { href: '/', label: 'Início', icon: 'home', exact: true },
+  { href: '/pacientes', label: 'Pacientes', icon: 'users' },
   { href: '/prontuario', label: 'Prontuário + IA', icon: 'file' },
   { href: '/pre-natal', label: 'Pré-natal', icon: 'heart' },
   { href: '/tego', label: 'Prep. TEGO', icon: 'book' },
@@ -25,6 +27,7 @@ function Icon({ name }: { name: string }) {
     cal:   <><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
     phone: <><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.9a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.94-1.06a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></>,
     chart: <><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></>,
+    users: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
     menu:  <><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></>,
     chat:  <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></>,
     admin: <><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/><path d="M18 11l2 2 4-4"/></>,
@@ -80,7 +83,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   if (pathname === '/login' || pathname?.startsWith('/teleconsulta/sala/')) return <>{children}</>;
 
   const nav = [
-    ...NAV_BASE,
+    ...NAV_BASE.filter(i => ehClinico(user?.role) || !ehRotaClinica(i.href)),
     ...(user && ['admin', 'professor', 'mentor'].includes(user.role)
       ? [{ href: '/pergunte-ia', label: 'Pergunte à IA', icon: 'chat', exact: false }] : []),
     ...(user?.role === 'admin' ? [{ href: '/admin', label: 'Admin', icon: 'admin', exact: false }] : []),
@@ -125,7 +128,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               padding: '8px 12px 10px', borderBottom: '1px solid var(--border, #e8e8ee)', marginBottom: '4px',
             }}>
               <div style={{ fontSize: '.7rem', color: 'var(--muted, #888)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.5px' }}>
-                {user.role === 'admin' ? '👑 Admin' : user.role === 'professor' ? '🎓 Professor' : user.role === 'mentor' ? '🏅 Mentor' : '📚 Aluno'}
+                {user.role === 'admin' ? '👑 Admin' : user.role === 'professor' ? '🩺 Profissional' : user.role === 'mentor' ? '🏅 Mentor' : '📚 Aluno'}
               </div>
               <div style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--fg, #1a1a2e)', marginTop: '.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {user.nome}
@@ -180,7 +183,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         )}
 
         <main className="view">
-          {children}
+          {user && !ehClinico(user.role) && ehRotaClinica(pathname) ? (
+            <div style={{ maxWidth: 480, margin: '3rem auto', textAlign: 'center' }}>
+              <h2 style={{ marginBottom: '.5rem' }}>Área clínica</h2>
+              <p className="muted">Esta parte é só para profissionais. Seu perfil dá acesso ao TEGO, à mentoria e ao histórico.</p>
+              <Link href="/" className="btn primary sm" style={{ marginTop: '1rem', display: 'inline-block' }}>Voltar ao início</Link>
+            </div>
+          ) : children}
           <Rodape style={{
             marginTop: '2rem', padding: '1rem 0 1.5rem', borderTop: '1px solid var(--border, #e8e8ee)',
           }} />

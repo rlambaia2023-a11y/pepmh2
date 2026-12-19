@@ -7,8 +7,7 @@ RCOG, OMS, literatura), compara o que cada uma diz e aponta divergências.
 
 Ordem de tentativa:
   1. Gemini com Google Search (respostas com fontes reais)
-  2. Claude com busca na web (mesma ideia, outro provedor)
-  3. IA sem busca (resposta marcada como "sem conferência na web")
+  2. Gemini sem busca (resposta marcada como "sem conferência na web")
 """
 import json
 import logging
@@ -20,7 +19,7 @@ from pydantic import BaseModel, Field
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
 from app.services.historico import ROLES_DOCENTES
-from app.services.medgemma import gerar_resposta
+from app.services.medgemma import com_novas_tentativas, gerar_resposta
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -28,8 +27,6 @@ router = APIRouter()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-3.5-flash-lite")
 PERGUNTE_IA_MODEL = os.getenv("PERGUNTE_IA_MODEL", GEMMA_MODEL)
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 
 SYSTEM_PERGUNTE_IA = """Você é uma ginecologista e obstetra experiente, preceptora de residência e banca do TEGO (FEBRASGO).
 Quem pergunta é um professor ou mentor de GO: fale de colega para colega, com linguagem técnica correta,
@@ -124,48 +121,14 @@ async def _gemini_com_busca(prompt: str) -> tuple[str, list[dict]]:
     return texto, _dedup(fontes)
 
 
-async def _claude_com_busca(prompt: str) -> tuple[str, list[dict]]:
-    if not ANTHROPIC_API_KEY:
-        raise RuntimeError("ANTHROPIC_API_KEY não configurado.")
-    import anthropic
-
-    client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
-    msg = await client.messages.create(
-        model=CLAUDE_MODEL,
-        max_tokens=4096,
-        system=SYSTEM_PERGUNTE_IA,
-        tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
-        messages=[{"role": "user", "content": prompt}],
-    )
-    textos, fontes = [], []
-    for bloco in msg.content:
-        if getattr(bloco, "type", "") != "text":
-            continue
-        textos.append(bloco.text)
-        for c in (getattr(bloco, "citations", None) or []):
-            url = getattr(c, "url", None)
-            if url:
-                fontes.append({"titulo": getattr(c, "title", None) or url, "url": url})
-    texto = "".join(textos).strip()
-    if not texto:
-        raise RuntimeError("Claude devolveu resposta vazia.")
-    return texto, _dedup(fontes)
-
-
 async def responder(req: PerguntaReq) -> dict:
     prompt = _montar_prompt(req)
 
     try:
-        texto, fontes = await _gemini_com_busca(prompt)
+        texto, fontes = await com_novas_tentativas(lambda: _gemini_com_busca(prompt))
         return {"resposta": texto, "fontes": fontes, "origem": "gemini+busca", "conferida_na_web": True}
     except Exception as exc:
         logger.warning("Pergunte à IA — Gemini com busca falhou: %s", exc)
-
-    try:
-        texto, fontes = await _claude_com_busca(prompt)
-        return {"resposta": texto, "fontes": fontes, "origem": "claude+busca", "conferida_na_web": True}
-    except Exception as exc:
-        logger.warning("Pergunte à IA — Claude com busca falhou: %s", exc)
 
     texto, origem = await gerar_resposta(prompt, SYSTEM_PERGUNTE_IA, max_tokens=4096)
     if origem == "unavailable":

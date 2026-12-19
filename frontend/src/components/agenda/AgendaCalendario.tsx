@@ -38,6 +38,7 @@ const STATUS_COR: Record<string, string> = {
 export type Consulta = {
   id: string;
   paciente: string;
+  paciente_id?: string | null;
   tipo: string;
   data_hora: string;
   duracao_min: number;

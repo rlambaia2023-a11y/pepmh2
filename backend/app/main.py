@@ -3,10 +3,11 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia
+from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia, pacientes
+from app.api.auth import require_clinico
 from app.migrate import run_migrations
 
 import sys
@@ -118,11 +119,15 @@ app.add_middleware(
 app.include_router(auth.router,       prefix="/api/auth",        tags=["autenticação"])
 app.include_router(admin.router,      prefix="/api/admin",       tags=["admin"])
 app.include_router(video.router,      prefix="/api/video",       tags=["mentoria vídeo"])
-app.include_router(prontuario.router, prefix="/api/prontuario",  tags=["prontuário"])
-app.include_router(prenatal.router,   prefix="/api/prenatal",    tags=["pré-natal"])
+# Módulos clínicos: a trava fica no router inteiro, então rota nova já nasce protegida.
+# Teleconsulta e IA têm rotas abertas a outros (sala da paciente, painel inicial): lá a trava é por rota.
+_clinico = [Depends(require_clinico)]
+app.include_router(pacientes.router,  prefix="/api/pacientes",   tags=["pacientes"],  dependencies=_clinico)
+app.include_router(prontuario.router, prefix="/api/prontuario",  tags=["prontuário"], dependencies=_clinico)
+app.include_router(prenatal.router,   prefix="/api/prenatal",    tags=["pré-natal"],  dependencies=_clinico)
 app.include_router(tego.router,       prefix="/api/tego",        tags=["TEGO"])
 app.include_router(ia.router,         prefix="/api/ia",          tags=["IA clínica"])
-app.include_router(agenda.router,     prefix="/api/agenda",      tags=["agenda"])
+app.include_router(agenda.router,     prefix="/api/agenda",      tags=["agenda"],     dependencies=_clinico)
 app.include_router(teleconsulta.router, prefix="/api/teleconsulta", tags=["teleconsulta"])
 app.include_router(mentoria.router,     prefix="/api/mentoria",     tags=["mentoria"])
 app.include_router(relato.router,       prefix="/api/relatos",      tags=["relato clínico"])

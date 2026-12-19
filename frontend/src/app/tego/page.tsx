@@ -134,7 +134,7 @@ export default function TegoPage() {
                 TEGO — Preparação FEBRASGO
               </h1>
               <p className="text-slate-400 text-xs hidden sm:block">
-                IA adaptativa · Gemini 2.0 Flash · SM-2
+                IA adaptativa · Gemini · SM-2
               </p>
             </div>
           </div>

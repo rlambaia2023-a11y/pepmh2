@@ -1,24 +1,35 @@
 """
-Serviço Gemini — ordem: Google AI Studio (Gemini 3.5 Flash Lite) → Claude API (fallback).
-Sem instalação local necessária: Google AI Studio basta para uso em celulares.
+Serviço de IA do produto — só Gemini (Google AI Studio). Nenhum outro provedor é chamado.
+Falha passageira (sobrecarga, limite por minuto) ganha novas tentativas; se não resolver,
+devolve um aviso claro em vez de resposta.
 """
-import httpx
-import os
+import asyncio
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 GEMMA_MODEL = os.getenv("GEMMA_MODEL", "gemini-3.5-flash-lite")
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma2")
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
+
+ESPERAS_S = (1.5, 4)                          # pausa antes da 2ª e da 3ª tentativa
+CODIGOS_PASSAGEIROS = {429, 500, 502, 503, 504}
 
 _MSG_UNAVAILABLE = (
-    "⚠️ Serviço de IA não disponível. "
-    "Configure GOOGLE_API_KEY (Google AI Studio) no Railway para ativar análises clínicas com Gemini."
+    "⚠️ A IA (Gemini) não respondeu agora. Nada foi gerado: tente de novo em alguns minutos."
 )
+
+
+async def com_novas_tentativas(chamada):
+    """Executa chamada() e repete só quando o erro do Gemini é passageiro."""
+    for espera in (*ESPERAS_S, None):
+        try:
+            return await chamada()
+        except Exception as e:
+            if espera is None or getattr(e, "code", None) not in CODIGOS_PASSAGEIROS:
+                raise
+            logger.warning("Gemini falhou (%s); nova tentativa em %ss", getattr(e, "code", "?"), espera)
+            await asyncio.sleep(espera)
 
 
 async def _gemini_generate(prompt: str, system: str, max_tokens: int = 2048, json_mode: bool = False) -> str:
@@ -43,65 +54,14 @@ async def _gemini_generate(prompt: str, system: str, max_tokens: int = 2048, jso
     return response.text
 
 
-async def _ollama_generate(prompt: str, system: str, max_tokens: int = 1024) -> str:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=3.0)) as client:
-        resp = await client.post(
-            f"{OLLAMA_URL}/api/generate",
-            json={
-                "model": OLLAMA_MODEL,
-                "prompt": prompt,
-                "system": system,
-                "stream": False,
-                "options": {"temperature": 0.2, "num_predict": max_tokens},
-            },
-        )
-        resp.raise_for_status()
-        return resp.json()["response"]
-
-
-async def _claude_generate(prompt: str, system: str) -> str:
-    if not ANTHROPIC_API_KEY:
-        raise RuntimeError("ANTHROPIC_API_KEY não configurado.")
-    import anthropic
-    client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
-    msg = await client.messages.create(
-        model=CLAUDE_MODEL,
-        max_tokens=8192,
-        system=system,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    # Claude 5.5+ pode retornar ThinkingBlock antes do TextBlock — pega o primeiro texto
-    for block in msg.content:
-        if getattr(block, "type", "") == "text":
-            return block.text
-    tipos = [getattr(b, "type", "?") for b in msg.content]
-    raise RuntimeError(f"Sem TextBlock na resposta Claude. Blocos: {tipos}")
-
-
 async def gerar_resposta(prompt: str, system: str, max_tokens: int = 2048, json_mode: bool = False) -> tuple[str, str]:
     """
-    Retorna (texto_resposta, fonte) onde fonte é 'gemini', 'ollama', 'claude' ou 'unavailable'.
-    Nunca lança exceção — faz fallback gracioso para mensagem estruturada.
+    Retorna (texto_resposta, fonte) onde fonte é 'gemini' ou 'unavailable'.
+    Nunca lança exceção — se o Gemini não responder, devolve o aviso estruturado.
     """
-    # 1. Google AI Studio — Gemma 2 cloud (funciona em celular, sem instalação)
     try:
-        texto = await _gemini_generate(prompt, system, max_tokens, json_mode)
+        texto = await com_novas_tentativas(lambda: _gemini_generate(prompt, system, max_tokens, json_mode))
         return texto, "gemini"
     except Exception as e:
-        logger.warning("Gemini indisponível: %s", e)
-
-    # 2. Ollama local (fallback para uso offline em desktop)
-    try:
-        texto = await _ollama_generate(prompt, system, max_tokens)
-        return texto, "ollama"
-    except Exception:
-        pass
-
-    # 3. Claude API como último fallback
-    try:
-        texto = await _claude_generate(prompt, system)
-        return texto, "claude"
-    except Exception as e:
-        logger.error("Claude fallback falhou: %s", e)
-
+        logger.error("Gemini indisponível: %s", e)
     return _MSG_UNAVAILABLE, "unavailable"

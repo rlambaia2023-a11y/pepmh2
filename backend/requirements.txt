@@ -9,5 +9,4 @@ passlib[bcrypt]==1.7.4
 bcrypt==3.2.2
 webauthn==2.3.0
 cryptography>=43.0.3,<51   # backup no Google Drive (token criptografado); já vinha junto com o webauthn
-anthropic>=0.40.0
 google-genai>=1.0.0

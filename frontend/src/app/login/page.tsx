@@ -517,7 +517,7 @@ function LoginContent() {
               <label style={lbl}>Perfil</label>
               <select value={cRole} onChange={e => setCRole(e.target.value)} style={{ ...inp, cursor: 'pointer', appearance: 'auto' }}>
                 <option value="aluno">Aluno / Residente</option>
-                <option value="professor">Professor</option>
+                <option value="professor">Profissional</option>
                 <option value="mentor">Mentor</option>
               </select>
             </div>

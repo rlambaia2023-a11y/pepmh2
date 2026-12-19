@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.api.auth import get_usuario_atual
 from app.services.db import get_pool
+from app.services.pacientes import resolver_paciente
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -27,7 +28,7 @@ TIPOS_VALIDOS = {
 
 class ProntuarioCreate(BaseModel):
     paciente_nome: Optional[str] = Field(default=None, max_length=200)
-    paciente_id: Optional[str] = None          # compatibilidade com a versão anterior
+    paciente_id: Optional[str] = None          # ficha em pacientes_usuario (opcional)
     tipo: str = "ginecologica"
     texto_livre: str = Field(min_length=1, max_length=20000)
     historico: Optional[dict] = None
@@ -56,15 +57,16 @@ async def criar_prontuario(dados: ProntuarioCreate, usuario=Depends(get_usuario_
         raise HTTPException(400, "Escreva o relato da consulta.")
     tipo = dados.tipo if dados.tipo in TIPOS_VALIDOS else "ginecologica"
     pool = await _pool()
+    pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], dados.paciente_id, dados.paciente_nome)
     row = await pool.fetchrow(
         """INSERT INTO prontuarios_usuario
              (usuario_id, paciente_nome, tipo, texto_livre, historico, soap, ia_fonte,
-              pa_sistolica, pa_diastolica, fc, peso_kg, spo2)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)
+              pa_sistolica, pa_diastolica, fc, peso_kg, spo2, paciente_id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13)
            RETURNING id, created_at""",
-        usuario["id"], (dados.paciente_nome or "").strip() or None, tipo, dados.texto_livre.strip(),
+        usuario["id"], pac_nome, tipo, dados.texto_livre.strip(),
         json.dumps(dados.historico or {}, ensure_ascii=False), dados.soap, dados.fonte,
-        dados.pa_sistolica, dados.pa_diastolica, dados.fc, dados.peso_kg, dados.spo2,
+        dados.pa_sistolica, dados.pa_diastolica, dados.fc, dados.peso_kg, dados.spo2, pac_id,
     )
     return {"status": "salvo", "id": str(row["id"]), "tipo": tipo, "timestamp": row["created_at"].isoformat()}
 
@@ -97,6 +99,7 @@ async def buscar_prontuario(prontuario_id: str, usuario=Depends(get_usuario_atua
     d = dict(row)
     d["id"] = str(d["id"])
     d["usuario_id"] = str(d["usuario_id"])
+    d["paciente_id"] = str(d["paciente_id"]) if d["paciente_id"] else None
     if isinstance(d.get("historico"), str):
         d["historico"] = json.loads(d["historico"])
     return d

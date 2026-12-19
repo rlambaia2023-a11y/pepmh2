@@ -25,6 +25,7 @@ SQL_FILES = [
     "migration_v8_config.sql",                        # configurações do sistema
     "migration_v9_pergunte_ia.sql",                   # página Pergunte à IA (professores)
     "migration_v10_backup.sql",                       # registro dos backups
+    "migration_v11_pacientes.sql",                    # cadastro de paciente e vínculo com os módulos clínicos
 ]
 
 # Schemas iniciais escritos sem IF NOT EXISTS: só rodam em banco novo (tabela-sentinela ausente)

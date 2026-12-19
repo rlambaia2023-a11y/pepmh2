@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import type { Consulta } from "./AgendaCalendario";
+import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
+import type { PacienteEscolhida } from "@/lib/pacientes";
 
 const TIPOS = [
   { id: "primeira_vez",  label: "1ª Consulta",         duracao: 60 },
@@ -51,7 +53,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
     ? toLocal(dataInicial)
     : toLocal(new Date());
 
-  const [paciente, setPaciente] = useState(consulta?.paciente ?? "");
+  const [paciente, setPaciente] = useState<PacienteEscolhida>({ id: consulta?.paciente_id ?? null, nome: consulta?.paciente ?? "" });
   const [tipo, setTipo] = useState(consulta?.tipo ?? "ginecologica");
   const [dataHora, setDataHora] = useState(consulta ? toLocal(consulta.data_hora) : defaultData);
   const [duracao, setDuracao] = useState(consulta?.duracao_min ?? 30);
@@ -96,11 +98,12 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
   }
 
   async function salvar() {
-    if (!paciente.trim()) { setErroSalvar("Informe o nome da paciente."); return; }
+    if (!paciente.nome.trim()) { setErroSalvar("Informe o nome da paciente."); return; }
     setSalvando(true); setErroSalvar("");
     try {
       await onSalvar({
-        paciente,
+        paciente: paciente.nome.trim(),
+        paciente_id: paciente.id,
         tipo,
         data_hora: new Date(dataHora).toISOString(),
         duracao_min: duracao,
@@ -134,12 +137,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
           {/* Paciente */}
           <div>
             <label className="block text-xs text-slate-400 mb-1">Paciente</label>
-            <input
-              value={paciente}
-              onChange={(e) => setPaciente(e.target.value)}
-              placeholder="Nome da paciente"
-              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
-            />
+            <PacienteBusca value={paciente} onChange={setPaciente} escuro />
           </div>
 
           {/* Tipo */}
@@ -247,7 +245,7 @@ export function AgendaModal({ consulta, dataInicial, onFechar, onSalvar, onExclu
           </button>
           <button
             onClick={salvar}
-            disabled={salvando || !paciente.trim()}
+            disabled={salvando || !paciente.nome.trim()}
             className="flex-1 bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 text-white py-2 rounded-lg text-sm font-medium transition-colors"
           >
             {salvando ? "Salvando..." : isEdicao ? "Salvar alterações" : "Agendar"}

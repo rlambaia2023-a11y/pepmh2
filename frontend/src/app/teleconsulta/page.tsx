@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiGet, apiPost } from "@/lib/tego-api";
+import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
+import type { PacienteEscolhida } from "@/lib/pacientes";
 
 type Sessao = {
   id: string;
@@ -56,7 +58,7 @@ export default function TeleconsultaPage() {
     const t = setInterval(carregar, 20000);   // avisa quando a paciente entra na sala de espera
     return () => clearInterval(t);
   }, [carregar]);
-  const [novoPaciente, setNovoPaciente] = useState("");
+  const [novoPaciente, setNovoPaciente] = useState<PacienteEscolhida>({ id: null, nome: "" });
   const [novaData, setNovaData] = useState(() => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -74,16 +76,17 @@ export default function TeleconsultaPage() {
   }, []);
 
   async function criarSessao() {
-    if (!novoPaciente.trim()) return;
+    if (!novoPaciente.nome.trim()) return;
     setCriando(true); setErro("");
     try {
       await apiPost("/api/teleconsulta/criar", {
-        nome_pac: novoPaciente.trim(),
+        nome_pac: novoPaciente.nome.trim(),
+        paciente_id: novoPaciente.id,
         agendada_para: new Date(novaData).toISOString(),
         link_meet: linkMeet.trim() || null,
       });
       try { localStorage.setItem("mt_link_meet", linkMeet.trim()); } catch {}
-      setNovoPaciente("");
+      setNovoPaciente({ id: null, nome: "" });
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível criar a sala.");
@@ -150,12 +153,9 @@ export default function TeleconsultaPage() {
         <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
           <h2 className="text-white font-semibold mb-4">Nova teleconsulta</h2>
           <div className="flex gap-3 flex-wrap">
-            <input
-              value={novoPaciente}
-              onChange={(e) => setNovoPaciente(e.target.value)}
-              placeholder="Nome da paciente"
-              className="flex-[2] min-w-[200px] bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <div className="flex-[2] min-w-[200px]">
+              <PacienteBusca value={novoPaciente} onChange={setNovoPaciente} escuro />
+            </div>
             <input
               type="datetime-local"
               value={novaData}
@@ -164,7 +164,7 @@ export default function TeleconsultaPage() {
             />
             <button
               onClick={criarSessao}
-              disabled={criando || !novoPaciente.trim()}
+              disabled={criando || !novoPaciente.nome.trim()}
               className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
             >
               {criando ? "Criando..." : "Criar sala"}

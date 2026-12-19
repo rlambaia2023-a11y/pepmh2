@@ -33,7 +33,9 @@ export default function PreNatalPage() {
     setConsulta(null);
     setErro("");
     try {
-      setConsulta(await apiPost("/api/prenatal/consulta", dados));
+      const r = await apiPost<{ gravada?: boolean }>("/api/prenatal/consulta", dados);
+      setConsulta(r);
+      if (!r.gravada) setErro("A consulta foi analisada, mas NÃO foi gravada. Copie o texto e tente de novo.");
     } catch (e) {
       setErro(limpar(e, "Não foi possível registrar a consulta."));
     } finally {
@@ -88,6 +90,7 @@ export default function PreNatalPage() {
               {consulta?.alertas?.length > 0 && (
                 <AlertasPanel alertas={consulta.alertas} />
               )}
+              {consulta?.gravada && <p className="text-sm text-green-700">✓ Consulta gravada.</p>}
               <SoapViewer soap={consulta?.soap ?? null} loading={loading} />
             </div>
           </div>

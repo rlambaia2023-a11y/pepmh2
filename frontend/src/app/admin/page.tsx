@@ -32,7 +32,7 @@ const STATUS_SIM: Record<string, string> = {
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  admin: '👑 Admin', professor: '🎓 Professor', mentor: '🏅 Mentor', aluno: '📚 Aluno',
+  admin: '👑 Admin', professor: '🩺 Profissional', mentor: '🏅 Mentor', aluno: '📚 Aluno',
 };
 const ROLE_COLOR: Record<string, string> = {
   admin: '#7c3aed', professor: '#c73b82', mentor: '#0ea5e9', aluno: '#16a34a',
@@ -238,7 +238,7 @@ export default function AdminPage() {
             ⚙️ Painel Admin — APROVA_TEGO
           </h1>
           <p style={{ fontSize: '.82rem', color: '#888', margin: 0 }}>
-            Gestão de alunos, professores e mentores
+            Gestão de alunos, profissionais e mentores
           </p>
         </div>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
@@ -305,7 +305,7 @@ export default function AdminPage() {
                 style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', outline: 'none' }}
               >
                 <option value="aluno">📚 Aluno (residente/pós-grad)</option>
-                <option value="professor">🎓 Professor</option>
+                <option value="professor">🩺 Profissional (acesso clínico)</option>
                 <option value="mentor">🏅 Mentor</option>
                 <option value="admin">👑 Admin</option>
               </select>

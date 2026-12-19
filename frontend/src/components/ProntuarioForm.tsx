@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
+import type { PacienteEscolhida } from "@/lib/pacientes";
 
 const TIPOS_CONSULTA = [
   { value: "ginecologica", label: "Consulta Ginecológica" },
@@ -16,7 +18,7 @@ interface Props {
   onSubmit: (dados: {
     texto: string;
     tipo: string;
-    paciente?: string;
+    paciente: PacienteEscolhida;
     historico?: Record<string, unknown>;
   }) => void;
   loading: boolean;
@@ -24,7 +26,7 @@ interface Props {
 
 export function ProntuarioForm({ onSubmit, loading }: Props) {
   const [texto, setTexto] = useState("");
-  const [paciente, setPaciente] = useState("");
+  const [paciente, setPaciente] = useState<PacienteEscolhida>({ id: null, nome: "" });
   const [tipo, setTipo] = useState("ginecologica");
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
   const [historico, setHistorico] = useState({
@@ -43,7 +45,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
     onSubmit({
       texto,
       tipo,
-      paciente: paciente.trim() || undefined,
+      paciente,
       historico: mostrarHistorico
         ? {
             ...historico,
@@ -61,9 +63,7 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
 
       <div>
         <label htmlFor="pront-paciente" className="block text-sm font-medium text-slate-600 mb-1">Paciente</label>
-        <input id="pront-paciente" value={paciente} onChange={(e) => setPaciente(e.target.value)} maxLength={200}
-          placeholder="Nome da paciente (para encontrar o prontuário depois)"
-          className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+        <PacienteBusca id="pront-paciente" value={paciente} onChange={setPaciente} />
       </div>
 
       {/* Tipo de consulta */}

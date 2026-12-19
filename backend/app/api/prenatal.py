@@ -11,6 +11,7 @@ from app.services.prenatal import (
 )
 from app.services.medgemma import gerar_resposta
 from app.services.db import get_pool
+from app.services.pacientes import resolver_paciente
 from app.api.auth import get_usuario_atual
 from app.prompts.prenatal_go import (
     SYSTEM_PRENATAL,
@@ -101,6 +102,7 @@ class ConsultaRequest(BaseModel):
     ig_semanas: int
     ig_dias: int = 0
     paciente_nome: Optional[str] = None
+    paciente_id: Optional[str] = None   # ficha em pacientes_usuario (opcional)
     semanas_desde_ultima: Optional[float] = None
     ttgo_1h: Optional[float] = None
     historico: dict = {}
@@ -133,6 +135,11 @@ async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_a
         raise HTTPException(400, "Descreva a consulta no campo de texto.")
     if not (0 <= req.ig_semanas <= 45) or not (0 <= req.ig_dias <= 6):
         raise HTTPException(400, "IG inválida (semanas de 0 a 45, dias de 0 a 6).")
+
+    # Confere a ficha antes de gastar IA: paciente de outro profissional é recusada aqui
+    pool = await get_pool()
+    pac_id, pac_nome = (await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome)
+                        if pool else (None, None))
 
     ig = IdadeGestacional(
         semanas=req.ig_semanas,
@@ -174,32 +181,33 @@ async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_a
 
     # Persiste na tabela por usuário (cada médico só vê as próprias consultas)
     consulta_id = None
-    pool = await get_pool()
     if pool:
         try:
             row = await pool.fetchrow(
                 """
                 INSERT INTO consultas_prenatal_usuario
                   (usuario_id, paciente_nome, ig_semanas, ig_dias, peso_kg, pa_sistolica, pa_diastolica,
-                   altura_uterina_cm, bcf, texto_livre, soap_plano, alertas)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
+                   altura_uterina_cm, bcf, texto_livre, soap_plano, alertas, paciente_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)
                 RETURNING id
                 """,
-                usuario["id"], (req.paciente_nome or "").strip() or None, req.ig_semanas, req.ig_dias,
+                usuario["id"], pac_nome, req.ig_semanas, req.ig_dias,
                 req.peso_atual, req.pa_sistolica, req.pa_diastolica, req.altura_uterina, req.bcf,
-                req.texto_livre, soap,
+                req.texto_livre, soap if fonte != "unavailable" else None,
                 json.dumps([{"nivel": a.nivel, "mensagem": a.mensagem, "conduta": a.conduta} for a in alertas],
                            ensure_ascii=False),
+                pac_id,
             )
             consulta_id = str(row["id"])
         except Exception as exc:
-            logger.warning("Consulta pré-natal não persistida: %s", exc)
+            logger.error("Consulta pré-natal não persistida: %s", exc)
 
     return {
         "soap": soap,
         "alertas": [{"nivel": a.nivel, "mensagem": a.mensagem, "conduta": a.conduta} for a in alertas],
         "ig": {"semanas": ig.semanas, "dias": ig.dias, "trimestre": ig.trimestre},
         "fonte": fonte,
+        "gravada": consulta_id is not None,
         **({"consulta_id": consulta_id} if consulta_id else {}),
     }
 

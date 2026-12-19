@@ -80,6 +80,17 @@ async def get_usuario_atual(token: str = Depends(oauth2_scheme)):
     return dict(row)
 
 
+# Quem pode usar os módulos clínicos (pacientes, prontuário, pré-natal, agenda, teleconsulta e IA clínica).
+# Na tela, "professor" aparece como Profissional. Aluno e mentor ficam de fora.
+ROLES_CLINICOS = ("admin", "professor")
+
+
+async def require_clinico(usuario=Depends(get_usuario_atual)):
+    if usuario["role"] not in ROLES_CLINICOS:
+        raise HTTPException(status_code=403, detail="Área clínica: acesso só para profissionais.")
+    return usuario
+
+
 class LoginReq(BaseModel):
     email: str
     senha: str
@@ -216,7 +227,7 @@ async def _enviar_codigo(pool, usuario_id, nome: str, email: str) -> tuple[bool,
 def _avisar_admin_novo_cadastro(nome: str, email: str, role: str) -> None:
     import threading
     from app.services.email import enviar_email, moldura
-    papel = {"aluno": "Aluno", "professor": "Professor", "mentor": "Mentor"}.get(role, role)
+    papel = {"aluno": "Aluno", "professor": "Profissional", "mentor": "Mentor"}.get(role, role)
     html = moldura(
         "Novo cadastro aguardando aprovação",
         f"""<p><b>Nome:</b> {nome}<br><b>E-mail:</b> {email} (confirmado)<br><b>Perfil:</b> {papel}</p>

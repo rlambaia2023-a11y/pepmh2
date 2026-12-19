@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
+import type { PacienteEscolhida } from "@/lib/pacientes";
 
 interface Props {
   onSubmit: (dados: any) => void;
@@ -11,6 +13,7 @@ interface Props {
 
 export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
   const [texto, setTexto] = useState("");
+  const [paciente, setPaciente] = useState<PacienteEscolhida>({ id: null, nome: "" });
   const [semanas, setSemanas] = useState(igSemanas?.toString() ?? "");
   const [dias, setDias] = useState(igDias?.toString() ?? "0");
   const [vitais, setVitais] = useState({
@@ -26,6 +29,8 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
     e.preventDefault();
     if (!texto.trim()) return;
     onSubmit({
+      paciente_id: paciente.id,
+      paciente_nome: paciente.nome.trim() || undefined,
       texto_livre: texto,
       ig_semanas: parseInt(semanas) || 0,
       ig_dias: parseInt(dias) || 0,
@@ -51,6 +56,11 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-pink-100 p-5 space-y-4">
       <h2 className="font-semibold text-slate-700 text-lg">📋 Consulta Pré-natal</h2>
+
+      <div>
+        <label htmlFor="pn-paciente" className="block text-xs text-slate-500 mb-1">Paciente</label>
+        <PacienteBusca id="pn-paciente" value={paciente} onChange={setPaciente} />
+      </div>
 
       {/* IG */}
       <div className="grid grid-cols-2 gap-3">
@@ -138,7 +148,7 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
         disabled={loading || !texto.trim()}
         className="w-full bg-pink-600 hover:bg-pink-700 disabled:bg-slate-300 text-white font-medium py-2.5 rounded-lg transition-colors text-sm"
       >
-        {loading ? "⏳ Analisando com Gemini 2.0 Flash..." : "✨ Gerar prontuário pré-natal"}
+        {loading ? "⏳ Analisando com Gemini..." : "✨ Gerar prontuário pré-natal"}
       </button>
     </form>
   );

@@ -6,8 +6,9 @@ from app.services.link_video import normalizar_link_meet
 from typing import Optional
 from datetime import datetime
 
-from app.api.auth import get_usuario_atual
+from app.api.auth import require_clinico
 from app.services.db import get_pool
+from app.services.pacientes import resolver_paciente
 from app.services.teleconsulta import (
     criar_sessao,
     url_sala_paciente,
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 class AtendimentoCreate(BaseModel):
     paciente_nome: str
+    paciente_id: Optional[str] = None     # ficha em pacientes_usuario (opcional)
     paciente_contato: Optional[str] = None
     data_hora: Optional[str] = None
     duracao_min: Optional[int] = None
@@ -37,7 +39,7 @@ class AtendimentoCreate(BaseModel):
 
 
 @router.post("/atendimento")
-async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(get_usuario_atual)):
+async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(require_clinico)):
     """Registra um atendimento de teleconsulta para o usuário autenticado."""
     pool = await get_pool()
     if not pool:
@@ -46,20 +48,23 @@ async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(get_usua
         dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00")) if req.data_hora else datetime.utcnow()
     except ValueError:
         raise HTTPException(400, "Data e hora inválidas.")
+    pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.paciente_nome)
+    if not pac_nome:
+        raise HTTPException(400, "Informe o nome da paciente.")
     try:
         row = await pool.fetchrow(
             """
             INSERT INTO atendimentos_teleconsulta
               (usuario_id, paciente_nome, paciente_contato, data_hora, duracao_min,
                motivo, soap_subjetivo, soap_objetivo, soap_avaliacao, soap_plano,
-               cid_confirmado, notas, link_sala)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+               cid_confirmado, notas, link_sala, paciente_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
             RETURNING id, created_at
             """,
-            usuario["id"], req.paciente_nome, req.paciente_contato, dt,
+            usuario["id"], pac_nome, req.paciente_contato, dt,
             req.duracao_min, req.motivo, req.soap_subjetivo, req.soap_objetivo,
             req.soap_avaliacao, req.soap_plano, req.cid_confirmado,
-            req.notas, req.link_sala,
+            req.notas, req.link_sala, pac_id,
         )
         return {"id": str(row["id"]), "status": "registrado", "created_at": row["created_at"].isoformat()}
     except Exception as exc:
@@ -68,7 +73,7 @@ async def registrar_atendimento(req: AtendimentoCreate, usuario=Depends(get_usua
 
 
 @router.get("/atendimentos")
-async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
+async def listar_atendimentos(usuario=Depends(require_clinico)):
     """Lista atendimentos de teleconsulta do usuário."""
     pool = await get_pool()
     if not pool:
@@ -76,7 +81,7 @@ async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
     try:
         rows = await pool.fetch(
             """
-            SELECT id, paciente_nome, paciente_contato, data_hora, duracao_min, motivo,
+            SELECT id, paciente_id, paciente_nome, paciente_contato, data_hora, duracao_min, motivo,
                    cid_confirmado, status, link_sala, link_token, notas, created_at, link_video
             FROM atendimentos_teleconsulta
             WHERE usuario_id = $1
@@ -85,7 +90,8 @@ async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
             """,
             usuario["id"],
         )
-        return {"atendimentos": [{**dict(r), "id": str(r["id"]), "data_hora": r["data_hora"].isoformat(),
+        return {"atendimentos": [{**dict(r), "id": str(r["id"]),
+                                  "paciente_id": str(r["paciente_id"]) if r["paciente_id"] else None, "data_hora": r["data_hora"].isoformat(),
                                   "created_at": r["created_at"].isoformat()} for r in rows]}
     except Exception as exc:
         logger.error("Erro ao listar atendimentos: %s", exc)
@@ -95,15 +101,20 @@ async def listar_atendimentos(usuario=Depends(get_usuario_atual)):
 # ── CRIAR SESSÃO ──────────────────────────────────────────────────────────────
 
 class CriarSessaoReq(BaseModel):
-    nome_pac: str
+    nome_pac: str = ""
+    paciente_id: Optional[str] = None     # ficha em pacientes_usuario (opcional)
     paciente_contato: Optional[str] = None
     agendada_para: Optional[str] = None   # ISO datetime
     link_meet: Optional[str] = None       # link do Google Meet do médico (opcional)
 
 
 @router.post("/criar")
-async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atual)):
-    if not req.nome_pac.strip():
+async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(require_clinico)):
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    pac_id, pac_nome = await resolver_paciente(pool, usuario["id"], req.paciente_id, req.nome_pac)
+    if not pac_nome:
         raise HTTPException(400, "Informe o nome da paciente.")
     link_meet = normalizar_link_meet(req.link_meet)
     try:
@@ -114,23 +125,20 @@ async def criar_nova_sessao(req: CriarSessaoReq, usuario=Depends(get_usuario_atu
         medico_id=str(usuario["id"]),
         paciente_id="",
         nome_medico=usuario["nome"],
-        nome_pac=req.nome_pac,
+        nome_pac=pac_nome,
         agendada_para=dt,
     )
     link_pac = url_sala_paciente("", sessao["link_token"])
     # Registra na tabela de atendimentos
-    pool = await get_pool()
-    if not pool:
-        raise HTTPException(503, "Banco indisponível")
     row = await pool.fetchrow(
         """
         INSERT INTO atendimentos_teleconsulta
-          (usuario_id, paciente_nome, paciente_contato, data_hora, link_sala, link_token, status, link_video)
-        VALUES ($1, $2, $3, $4, $5, $6, 'agendada', $7)
+          (usuario_id, paciente_nome, paciente_contato, data_hora, link_sala, link_token, status, link_video, paciente_id)
+        VALUES ($1, $2, $3, $4, $5, $6, 'agendada', $7, $8)
         RETURNING id
         """,
-        usuario["id"], req.nome_pac.strip(), req.paciente_contato, dt or datetime.utcnow(),
-        link_pac, sessao["link_token"], link_meet,
+        usuario["id"], pac_nome, req.paciente_contato, dt or datetime.utcnow(),
+        link_pac, sessao["link_token"], link_meet, pac_id,
     )
     return {
         **sessao,
@@ -151,7 +159,7 @@ class LinkReq(BaseModel):
 
 
 @router.post("/link/mensagem")
-async def gerar_mensagem_de_link(req: LinkReq, usuario=Depends(get_usuario_atual)):
+async def gerar_mensagem_de_link(req: LinkReq, usuario=Depends(require_clinico)):
     link = url_sala_paciente("", req.link_token)
     try:
         dt = datetime.fromisoformat(req.data_hora.replace("Z", "+00:00"))
@@ -216,7 +224,7 @@ class AdmitirReq(BaseModel):
 
 
 @router.post("/espera/admitir")
-async def admitir_paciente(req: AdmitirReq, usuario=Depends(get_usuario_atual)):
+async def admitir_paciente(req: AdmitirReq, usuario=Depends(require_clinico)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
@@ -235,7 +243,7 @@ class StatusReq(BaseModel):
 
 
 @router.post("/status")
-async def atualizar_status(req: StatusReq, usuario=Depends(get_usuario_atual)):
+async def atualizar_status(req: StatusReq, usuario=Depends(require_clinico)):
     if req.novo_status not in STATUS_VALIDOS:
         raise HTTPException(400, f"Status inválido. Válidos: {STATUS_VALIDOS}")
     pool = await get_pool()
@@ -257,7 +265,7 @@ class NotasReq(BaseModel):
 
 
 @router.post("/notas")
-async def salvar_notas(req: NotasReq, usuario=Depends(get_usuario_atual)):
+async def salvar_notas(req: NotasReq, usuario=Depends(require_clinico)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(503, "Banco indisponível")
@@ -301,7 +309,7 @@ class LinkVideoReq(BaseModel):
 
 
 @router.patch("/atendimentos/{atendimento_id}/link")
-async def trocar_link_video(atendimento_id: UUID, req: LinkVideoReq, usuario=Depends(get_usuario_atual)):
+async def trocar_link_video(atendimento_id: UUID, req: LinkVideoReq, usuario=Depends(require_clinico)):
     link = normalizar_link_meet(req.link_meet)
     pool = await get_pool()
     if not pool:

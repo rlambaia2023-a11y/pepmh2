@@ -59,9 +59,9 @@ r,t=alertas(ig=41); check("41 semanas = gestação prolongada", "PROLONGADA" in 
 check("consulta gravada com dono", sql("select count(*) from consultas_prenatal_usuario where usuario_id=(select id from usuarios where email='ana@m.com')")!="0")
 check("tabela antiga sem dono não recebe mais nada", sql("select count(*) from consultas_prenatal")=="0")
 check("IG inválida na consulta = 400", c.post("/api/prenatal/consulta",headers=A,json={"texto_livre":"x","ig_semanas":60}).status_code==400)
-r=c.post("/api/agenda/retorno-prenatal",json={"ig_semanas":41}).json()
+r=c.post("/api/agenda/retorno-prenatal",headers=A,json={"ig_semanas":41}).json()
 check("retorno com 41s = em até 48 h (antes: 2 semanas)", r["dias_ate_proximo"]==2, r)
-check("retorno com 30s = quinzenal", c.post("/api/agenda/retorno-prenatal",json={"ig_semanas":30}).json()["dias_ate_proximo"]==14)
+check("retorno com 30s = quinzenal", c.post("/api/agenda/retorno-prenatal",headers=A,json={"ig_semanas":30}).json()["dias_ate_proximo"]==14)
 r=c.post("/api/prenatal/dmg",headers=A,json={"ttgo_2h":160}).json()
 check("DMG só com TTGO (sem jejum) é diagnosticado", "GESTACIONAL" in r["diagnostico"], r)
 

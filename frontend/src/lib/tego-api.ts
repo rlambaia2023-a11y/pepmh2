@@ -34,6 +34,8 @@ async function apiCall<T>(method: string, url: string, body?: unknown): Promise<
     throw new TegoApiError(typeof data.detail === "string" ? data.detail : "Acesso não permitido.", 403);
   }
   if (!res.ok) {
+    // Ao salvar, a mensagem do servidor já diz o que houve ("CPF inválido...")
+    if (method !== "GET" && typeof data.detail === "string") throw new TegoApiError(data.detail, res.status);
     const detalhe = typeof data.detail === "string" ? data.detail : `Erro ${res.status}`;
     throw new TegoApiError(`Não foi possível carregar: ${detalhe}`, res.status);
   }
