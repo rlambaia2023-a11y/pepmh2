@@ -6,6 +6,7 @@ import { IgCard } from "@/components/prenatal/IgCard";
 import { ConsultaForm } from "@/components/prenatal/ConsultaForm";
 import { AlertasPanel } from "@/components/prenatal/AlertasPanel";
 import { SoapViewer } from "@/components/SoapViewer";
+import { ExamesPaciente } from "@/components/prenatal/ExamesPaciente";
 import { CalculadorasPanel } from "@/components/prenatal/CalculadorasPanel";
 
 export default function PreNatalPage() {
@@ -97,9 +98,10 @@ export default function PreNatalPage() {
           </div>
         </div>
 
-        {tab === "exames" && igData && (
-          <ExamesPanel igSemanas={igData.ig_adotada.semanas} />
-        )}
+        <div hidden={tab !== "exames"} className="space-y-5">
+          <ExamesPaciente />
+          {igData && <ExamesPanel igSemanas={igData.ig_adotada.semanas} />}
+        </div>
 
         <div hidden={tab !== "calculadoras"}><CalculadorasPanel /></div>
       </div>

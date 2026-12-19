@@ -1,9 +1,10 @@
 import json
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Literal, Optional
 from datetime import date
+from uuid import UUID
 
 from app.services.prenatal import (
     calcular_ig_dum, calcular_ig_usg, ig_adotada,
@@ -211,6 +212,108 @@ async def registrar_consulta(req: ConsultaRequest, usuario=Depends(get_usuario_a
         "gravada": consulta_id is not None,
         **({"consulta_id": consulta_id} if consulta_id else {}),
     }
+
+
+# ── EXAMES REGISTRADOS (ligados à ficha da paciente) ─────────────────────────
+
+class ExameReq(BaseModel):
+    tipo: Optional[Literal["laboratorial", "ultrassom", "outro"]] = None
+    nome: Optional[str] = Field(default=None, max_length=200)
+    data_exame: Optional[str] = None            # AAAA-MM-DD
+    resultado: Optional[str] = Field(default=None, max_length=10000)
+    observacoes: Optional[str] = Field(default=None, max_length=5000)
+
+
+class ExameCriar(ExameReq):
+    paciente_id: str
+
+
+async def _pool():
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(503, "Banco indisponível")
+    return pool
+
+
+def _campos_exame(req: ExameReq) -> dict:
+    """Só os campos enviados, limpos e validados. Texto vazio vira NULL nos campos opcionais."""
+    d = req.model_dump(exclude_unset=True, exclude={"paciente_id"})
+    for k, v in d.items():
+        if isinstance(v, str):
+            d[k] = v.strip() or None
+    if "tipo" in d and not d["tipo"]:
+        raise HTTPException(400, "Escolha o tipo do exame.")
+    if "nome" in d and len(d["nome"] or "") < 2:
+        raise HTTPException(400, "Informe o nome do exame.")
+    if "data_exame" in d:
+        try:
+            dia = date.fromisoformat(d["data_exame"] or "")
+        except ValueError:
+            raise HTTPException(400, "Informe a data do exame em dd/mm/aaaa.")
+        if dia > hoje_br():
+            raise HTTPException(400, f"A data do exame ({data_br(dia)}) está no futuro. Confira dia e mês.")
+        if dia < date(1950, 1, 1):
+            raise HTTPException(400, "Data do exame fora do intervalo possível.")
+        d["data_exame"] = dia
+    return d
+
+
+def _exame(r) -> dict:
+    return {"id": str(r["id"]), "paciente_id": str(r["paciente_id"]), "tipo": r["tipo"], "nome": r["nome"],
+            "data_exame": r["data_exame"].isoformat(), "resultado": r["resultado"], "observacoes": r["observacoes"]}
+
+
+@router.get("/exames")
+async def listar_exames(paciente_id: UUID, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    await resolver_paciente(pool, usuario["id"], str(paciente_id), None)      # 404 se a ficha não é sua
+    rows = await pool.fetch(
+        """SELECT * FROM exames_prenatal_usuario WHERE usuario_id = $1 AND paciente_id = $2
+           ORDER BY data_exame, created_at LIMIT 1000""", usuario["id"], paciente_id)
+    return {"exames": [_exame(r) for r in rows]}
+
+
+@router.post("/exames")
+async def criar_exame(req: ExameCriar, usuario=Depends(get_usuario_atual)):
+    d = _campos_exame(req)
+    for campo, aviso in (("tipo", "Escolha o tipo do exame."), ("nome", "Informe o nome do exame."),
+                         ("data_exame", "Informe a data do exame em dd/mm/aaaa.")):
+        if not d.get(campo):
+            raise HTTPException(400, aviso)
+    pool = await _pool()
+    pac_id, _ = await resolver_paciente(pool, usuario["id"], req.paciente_id, None)
+    if not pac_id:
+        raise HTTPException(400, "Escolha a paciente cadastrada.")
+    row = await pool.fetchrow(
+        """INSERT INTO exames_prenatal_usuario (usuario_id, paciente_id, tipo, nome, data_exame, resultado, observacoes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *""",
+        usuario["id"], pac_id, d["tipo"], d["nome"], d["data_exame"], d.get("resultado"), d.get("observacoes"))
+    return {"exame": _exame(row)}
+
+
+@router.patch("/exames/{exame_id}")
+async def atualizar_exame(exame_id: UUID, req: ExameReq, usuario=Depends(get_usuario_atual)):
+    d = _campos_exame(req)
+    if not d:
+        raise HTTPException(400, "Nada para alterar.")
+    pool = await _pool()
+    sets = ", ".join(f"{k} = ${i + 3}" for i, k in enumerate(d))      # nomes vêm do modelo, nunca do texto enviado
+    row = await pool.fetchrow(
+        f"""UPDATE exames_prenatal_usuario SET {sets}, updated_at = NOW()
+            WHERE id = $1 AND usuario_id = $2 RETURNING *""", exame_id, usuario["id"], *d.values())
+    if not row:
+        raise HTTPException(404, "Exame não encontrado.")
+    return {"exame": _exame(row)}
+
+
+@router.delete("/exames/{exame_id}")
+async def excluir_exame(exame_id: UUID, usuario=Depends(get_usuario_atual)):
+    pool = await _pool()
+    r = await pool.execute("DELETE FROM exames_prenatal_usuario WHERE id = $1 AND usuario_id = $2",
+                           exame_id, usuario["id"])
+    if r == "DELETE 0":
+        raise HTTPException(404, "Exame não encontrado.")
+    return {"ok": True}
 
 
 # ── EXAMES POR TRIMESTRE ──────────────────────────────────────────────────────

@@ -46,7 +46,7 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 | `/` Início | `api/ia.py` (`/painel`), `api/agenda.py` | — |
 | `/pacientes` | `api/pacientes.py` | `pacientes_usuario` |
 | `/prontuario` | `api/prontuario.py`, `api/ia.py` | `prontuarios_usuario` |
-| `/pre-natal` | `api/prenatal.py` | `consultas_prenatal_usuario` |
+| `/pre-natal` | `api/prenatal.py` | `consultas_prenatal_usuario`, `exames_prenatal_usuario` |
 | `/agenda` | `api/agenda.py` | `agenda_usuario` |
 | `/teleconsulta` | `api/teleconsulta.py` | `atendimentos_teleconsulta` |
 | `/tego` | `api/tego.py`, `api/simulado.py`, `api/cronograma.py` | `tego_*_v2`, `tego_questoes`, `cronogramas` |
@@ -79,7 +79,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 ## Plano da Fase 1 (uma sessão por item, nesta ordem)
 
 - **(a) Cadastro de paciente, bloqueio clínico e IA só com Gemini.** Feita. Falta remover `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` da Railway (o código não usa mais).
-- **(b) Datas pt-BR + Exames do Pré-natal.** Levar o `components/CampoData.tsx` (dd/mm/aaaa, já usado na ficha) às outras telas, correção da DPP e do fuso; usar `gestacoes_usuario` e criar `exames_prenatal_usuario`. Depende de (a).
+- **(b) Datas pt-BR + Exames do Pré-natal.** Feita. Exame exige ficha de paciente; `gestacoes_usuario` segue sem uso.
 - **(c) Meus dados + proteção do Admin.** Tela `/meus-dados` (nome, senha, aparelhos com Face ID), derrubar sessões ao trocar senha, registro das ações do admin, impedir exclusão de usuário com prontuário.
 - **(d) Menu, carregamento e nome TEGO AprovaIA.** Menu por perfil, estados de carregamento, troca do nome nas telas, e-mails e app instalado.
 
