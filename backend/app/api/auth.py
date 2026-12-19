@@ -100,7 +100,7 @@ class RegisterReq(BaseModel):
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
 SMTP_USER = os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com")
 NOTIFY_EMAIL = os.getenv("NOTIFY_EMAIL") or os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://aprovatego.com.br")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
 
 
 def _send_email_sync(to: str, subject: str, body: str) -> None:
