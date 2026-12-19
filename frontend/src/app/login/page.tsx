@@ -291,7 +291,7 @@ function LoginContent() {
               <path d="M12 3C7.03 3 3 7.03 3 12s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm1 13h-2v-6h2v6zm0-8h-2V6h2v2z" fill="white"/>
             </svg>
           </div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e293b', margin: '0 0 .2rem' }}>APROVA_TEGO</h1>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1e293b', margin: '0 0 .2rem' }}>TEGO AprovaIA</h1>
           <p style={{ fontSize: '.78rem', color: '#94a3b8', margin: 0 }}>
             Use seu tempo a seu favor
           </p>

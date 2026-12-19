@@ -1,5 +1,6 @@
 "use client";
 
+import { Esqueleto } from "@/components/Esqueleto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiDelete, tegoGet, tegoPost } from "@/lib/tego-api";
 
@@ -171,7 +172,7 @@ export function TegoSimuladoCompleto({ quantidadeInicial }: { quantidadeInicial?
   const caixa = "bg-slate-800 rounded-xl border border-slate-700 p-6";
   const btn = "px-5 py-2.5 rounded-lg text-sm font-medium transition-colors";
 
-  if (carregando) return <div className="text-slate-400 text-sm">Carregando…</div>;
+  if (carregando) return <Esqueleto escuro linhas={4} />;
 
   const erroBox = erro && (
     <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2 mb-4">{erro}</div>

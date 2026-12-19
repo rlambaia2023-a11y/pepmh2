@@ -195,7 +195,7 @@ export default function SalaPage() {
       <div className="bg-slate-800 border-b border-slate-700 px-4 py-2 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3">
           <span className="text-white font-semibold text-sm">
-            📹 APROVA_TEGO Teleconsulta
+            📹 TEGO AprovaIA · Teleconsulta
             <small className="block text-slate-300 font-normal text-xs">{SLOGAN}</small>
           </span>
           {fase === "chamada" && (
@@ -291,7 +291,7 @@ export default function SalaPage() {
                   <p className="text-slate-500 text-xs max-w-xs">A outra pessoa precisa tocar nessa mesma opção para vocês se encontrarem no Jitsi.</p>
                 </div>
               ) : (
-                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta APROVA_TEGO" />
+                <div ref={jitsiBoxRef} className="w-full h-full" title="Teleconsulta TEGO AprovaIA" />
               )}
               {videoErro && <div className="absolute top-14 left-3 right-3 bg-amber-100 text-amber-900 text-sm rounded-lg p-2">{videoErro}</div>}
               {!linkMeet && <a href={jitsiUrl} target="_blank" rel="noreferrer"
@@ -357,7 +357,7 @@ export default function SalaPage() {
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && enviarChat()}
-                    placeholder="Mensagem..."
+                    placeholder="Escreva e toque em →" aria-label="Mensagem"
                     className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none"
                   />
                   <button onClick={enviarChat} className="bg-indigo-600 text-white px-2 rounded-lg text-xs">→</button>

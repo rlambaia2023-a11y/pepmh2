@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Campo } from "@/components/Campo";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
 import Link from "next/link";
 import { CampoData, CampoHora } from "@/components/CampoData";
 import { dataBR, horaBR, paraInstante, proximaHoraCheia } from "@/lib/datas";
@@ -41,22 +44,13 @@ function paraSessao(a: Atendimento): Sessao {
 
 export default function TeleconsultaPage() {
   // Teleconsultas reais do médico logado (antes eram exemplos fixos no código)
-  const [sessoes, setSessoes] = useState<Sessao[]>([]);
+  const { dados, erro: erroLista, carregando, recarregar: carregar } = useDados<{ atendimentos: Atendimento[] }>("/api/teleconsulta/atendimentos");
+  const sessoes = (dados?.atendimentos ?? []).filter((a) => a.link_token).map(paraSessao);
   const [criando, setCriando] = useState(false);
   const [erro, setErro] = useState("");
   const [copiado, setCopiado] = useState<string | null>(null);
 
-  const carregar = useCallback(async () => {
-    try {
-      const r = await apiGet<{ atendimentos: Atendimento[] }>("/api/teleconsulta/atendimentos");
-      setSessoes((r.atendimentos ?? []).filter((a) => a.link_token).map(paraSessao));
-      setErro("");
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao carregar as teleconsultas.");
-    }
-  }, []);
   useEffect(() => {
-    carregar();
     const t = setInterval(carregar, 20000);   // avisa quando a paciente entra na sala de espera
     return () => clearInterval(t);
   }, [carregar]);
@@ -95,10 +89,7 @@ export default function TeleconsultaPage() {
   }
 
   function abrirSala(sessao: Sessao) {
-    setSessoes((s) =>
-      s.map((x) => x.id === sessao.id ? { ...x, status: "sala_aberta" } : x)
-    );
-    apiPost("/api/teleconsulta/status", { teleconsulta_id: sessao.id, novo_status: "sala_aberta" }).catch(() => {});
+    apiPost("/api/teleconsulta/status", { teleconsulta_id: sessao.id, novo_status: "sala_aberta" }).then(carregar).catch(() => {});
     window.open(`/teleconsulta/sala/${sessao.link_token}?medico=true`, "_blank");
   }
 
@@ -116,7 +107,7 @@ export default function TeleconsultaPage() {
       {/* Navbar */}
       <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-slate-400 hover:text-white text-sm">← APROVA_TEGO</Link>
+          <Link href="/" className="text-slate-300 hover:text-white text-sm">← Início</Link>
           <span className="text-slate-600">|</span>
           <h1 className="text-white font-semibold">📹 Teleconsulta</h1>
         </div>
@@ -124,7 +115,7 @@ export default function TeleconsultaPage() {
       </nav>
 
       <div className="max-w-4xl mx-auto p-5 space-y-5">
-        {erro && <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro}</div>}
+        {(erro || erroLista) && <div role="alert" className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro || erroLista}</div>}
         {/* Alerta: pacientes aguardando */}
         {aguardando.length > 0 && (
           <div className="bg-orange-900/30 border border-orange-500/50 rounded-xl p-4 flex items-center justify-between">
@@ -151,34 +142,36 @@ export default function TeleconsultaPage() {
         {/* Nova sessão */}
         <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
           <h2 className="text-white font-semibold mb-4">Nova teleconsulta</h2>
-          <div className="flex gap-3 flex-wrap">
+          <div className="flex gap-3 flex-wrap items-start">
             <div className="flex-[2] min-w-[200px]">
-              <PacienteBusca value={novoPaciente} onChange={setNovoPaciente} escuro />
+              <label htmlFor="tc-paciente" className="block text-xs text-slate-300 mb-1">Paciente</label>
+              <PacienteBusca id="tc-paciente" value={novoPaciente} onChange={setNovoPaciente} escuro />
             </div>
             <div className="w-32">
-              <label htmlFor="tc-data" className="sr-only">Data</label>
+              <label htmlFor="tc-data" className="block text-xs text-slate-300 mb-1">Data</label>
               <CampoData id="tc-data" value={quando.dia} onChange={(dia) => setQuando((q) => ({ ...q, dia }))}
                 className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div className="w-20">
+              <label htmlFor="tc-hora" className="block text-xs text-slate-300 mb-1">Hora (24h)</label>
               <CampoHora id="tc-hora" value={quando.hora} onChange={(hora) => setQuando((q) => ({ ...q, hora }))}
                 className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <button
               onClick={criarSessao}
               disabled={criando || !novoPaciente.nome.trim()}
-              className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors mt-5"
             >
               {criando ? "Criando..." : "Criar sala"}
             </button>
           </div>
-          <input
+          <Campo escuro rotulo="Link do seu Google Meet (opcional)" className="mt-3"><input
             value={linkMeet}
             onChange={(e) => setLinkMeet(e.target.value)}
-            placeholder="Link do seu Google Meet (opcional) — ex.: https://meet.google.com/abc-defg-hij"
+            placeholder="https://meet.google.com/abc-defg-hij"
             inputMode="url"
-            className="mt-3 w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
+            className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          /></Campo>
           <p className="text-xs text-slate-500 mt-1">
             Com o link, a paciente entra pela sala de espera do sistema e, quando você admitir, abre o Google Meet. Sem link, usamos o Jitsi.
           </p>
@@ -247,7 +240,8 @@ export default function TeleconsultaPage() {
                 </div>
               );
             })}
-            {sessoes.length === 0 && (
+            {carregando && <div className="p-5"><Esqueleto escuro linhas={3} /></div>}
+            {dados && sessoes.length === 0 && (
               <div className="p-8 text-center text-slate-500 text-sm">
                 Nenhuma teleconsulta agendada
               </div>

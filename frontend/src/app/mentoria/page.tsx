@@ -1,5 +1,9 @@
 'use client';
 import React, { useEffect, useState } from 'react';
+import { Campo } from '@/components/Campo';
+import { Esqueleto } from '@/components/Esqueleto';
+import { useDados } from '@/lib/dados';
+import { apiGet, apiPatch, apiPost } from '@/lib/tego-api';
 
 interface Sala {
   sala_id?: string;
@@ -21,7 +25,8 @@ interface User { nome: string; role: string; }
 export default function MentoriaPage() {
   const [user, setUser] = useState<User | null>(null);
   const [salaAtiva, setSalaAtiva] = useState<Sala | null>(null);
-  const [salas, setSalas] = useState<Sala[]>([]);
+  const { dados: lista, erro: erroLista, carregando, recarregar } = useDados<Sala[]>('/api/video/salas');
+  const salas = Array.isArray(lista) ? lista : [];
   const [nomeSala, setNomeSala] = useState('Sala de Mentoria TEGO');
   const [criando, setCriando] = useState(false);
   const [modo, setModo] = useState<'meet' | 'jitsi'>('jitsi');
@@ -31,59 +36,29 @@ export default function MentoriaPage() {
     let salvo = '';
     try { salvo = localStorage.getItem('mt_link_meet_mentoria') || ''; } catch {}
     if (salvo) { setLinkMeet(salvo); return; }
-    const token = localStorage.getItem('mt_token');
-    if (!token) return;
-    fetch('/api/video/link-padrao', { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => (r.ok ? r.json() : null)).then(d => { if (d?.link_meet) setLinkMeet(d.link_meet); }).catch(() => {});
+    apiGet<{ link_meet?: string | null }>('/api/video/link-padrao')
+      .then(d => { if (d?.link_meet) setLinkMeet(d.link_meet); }).catch(() => {});
   }, []);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const raw = localStorage.getItem('mt_user');
     if (raw) setUser(JSON.parse(raw));
   }, []);
 
-  useEffect(() => {
-    const token = localStorage.getItem('mt_token');
-    if (!token) { setLoading(false); return; }
-    fetch('/api/video/salas', { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => r.json())
-      .then(data => { setSalas(Array.isArray(data) ? data : []); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
   async function criarSala() {
-    const token = localStorage.getItem('mt_token');
-    if (!token) return;
     setCriando(true); setErroSala('');
     try {
-      const res = await fetch('/api/video/criar-sala', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ nome: nomeSala, max_participantes: 12, link_meet: linkMeet.trim() || null }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        try { localStorage.setItem('mt_link_meet_mentoria', linkMeet.trim()); } catch {}
-        setSalaAtiva(data); registrarPresenca(data);
-        setSalas(s => [...s, { ...data, id: data.db_id, principal: false }]);
-      } else {
-        setErroSala(typeof data.detail === 'string' ? data.detail : 'Não foi possível criar a sala.');
-      }
-    } catch { setErroSala('Erro de conexão.'); } finally { setCriando(false); }
+      const data = await apiPost<Sala>('/api/video/criar-sala', { nome: nomeSala, max_participantes: 12, link_meet: linkMeet.trim() || null });
+      try { localStorage.setItem('mt_link_meet_mentoria', linkMeet.trim()); } catch {}
+      setSalaAtiva(data); registrarPresenca(data); recarregar();
+    } catch (e) { setErroSala(e instanceof Error ? e.message : 'Não foi possível criar a sala.'); } finally { setCriando(false); }
   }
 
   // Registra a presença no histórico (aluno e professor) — sem travar a entrada
   function registrarPresenca(sala: Sala) {
-    const token = localStorage.getItem('mt_token');
     const room = sala.jitsi_room_id || sala.sala_id;
-    if (!token || !room) return;
-    fetch('/api/historico/presenca', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jitsi_room_id: room, nome: sala.nome }),
-    }).catch(() => {});
+    if (!room) return;
+    apiPost('/api/historico/presenca', { jitsi_room_id: room, nome: sala.nome }).catch(() => {});
   }
 
   const urlMeet = (s: Sala) => s.url_meet ?? (s.provedor === 'google_meet' ? s.url : null);
@@ -102,20 +77,13 @@ export default function MentoriaPage() {
   const principal = salas.find(s => s.principal);
   useEffect(() => { setLinkPrincipal(principal?.url_meet || ''); }, [principal?.url_meet]);
   async function salvarPrincipal(link: string) {
-    const token = localStorage.getItem('mt_token');
     setMsgPrincipal('');
     try {
-      const res = await fetch('/api/video/sala-principal/link', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ link_meet: link.trim() || null }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setMsgPrincipal(`❌ ${typeof data.detail === 'string' ? data.detail : 'Não foi possível salvar.'}`); return; }
-      setSalas(ss => ss.map(x => (x.principal ? { ...x, ...data } : x)));
+      const data = await apiPatch<Sala>('/api/video/sala-principal/link', { link_meet: link.trim() || null });
+      recarregar();
       setLinkPrincipal(data.url_meet || '');
       setMsgPrincipal(data.url_meet ? '✅ Sala Principal com Google Meet e Jitsi.' : '✅ Sala Principal só com Jitsi.');
-    } catch { setMsgPrincipal('❌ Erro de conexão.'); }
+    } catch (e) { setMsgPrincipal(`❌ ${e instanceof Error ? e.message : 'Não foi possível salvar.'}`); }
   }
 
   const canCreate = user?.role === 'admin' || user?.role === 'professor' || user?.role === 'mentor';
@@ -125,7 +93,7 @@ export default function MentoriaPage() {
       {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1a1a2e', margin: '0 0 .25rem' }}>
-          🎥 APROVA_TEGO
+          🎥 Mentoria
         </h1>
         <p style={{ fontSize: '.85rem', color: '#666', margin: 0 }}>
           Sala de videoconferência para preparação FEBRASGO · até 12 participantes
@@ -205,6 +173,7 @@ export default function MentoriaPage() {
         </div>
       ) : (
         <>
+          {erroLista && <p role="alert" style={{ color: 'var(--bad)', fontSize: '.85rem' }}>{erroLista}</p>}
           {/* Sala Principal */}
           <div style={{
             background: 'linear-gradient(135deg, #fff0f9 0%, #fdf2ff 100%)',
@@ -214,7 +183,7 @@ export default function MentoriaPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.75rem' }}>
               <div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: '#c73b82', marginBottom: '.25rem' }}>
-                  🏛️ Sala Principal — APROVA TEGO
+                  🏛️ Sala Principal — TEGO AprovaIA
                 </div>
                 <div style={{ fontSize: '.82rem', color: '#666' }}>
                   Sala permanente para mentoria em grupo · até 12 participantes
@@ -229,7 +198,7 @@ export default function MentoriaPage() {
                 )}
                 <button onClick={() => entrarSala(principal || {
                   sala_id: 'MentoriaTEGO-Principal-2026', jitsi_room_id: 'MentoriaTEGO-Principal-2026',
-                  url: 'https://meet.jit.si/MentoriaTEGO-Principal-2026', nome: 'Sala Principal — APROVA TEGO',
+                  url: 'https://meet.jit.si/MentoriaTEGO-Principal-2026', nome: 'Sala Principal — TEGO AprovaIA',
                   max_participantes: 12, principal: true, provedor: 'jitsi',
                 }, 'jitsi')}
                   style={{ background: principal?.url_meet ? '#fff' : '#c73b82', color: principal?.url_meet ? '#c73b82' : '#fff', border: '1.5px solid #c73b82', borderRadius: '.75rem', padding: '.6rem 1.1rem', fontWeight: 700, fontSize: '.88rem', cursor: 'pointer' }}>
@@ -242,10 +211,10 @@ export default function MentoriaPage() {
                 <div style={{ fontSize: '.8rem', fontWeight: 700, color: '#555', marginBottom: '.4rem' }}>
                   Google Meet da Sala Principal (só o admin vê)
                 </div>
-                <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-                  <input value={linkPrincipal} onChange={e => setLinkPrincipal(e.target.value)} inputMode="url"
+                <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <Campo rotulo="Link da reunião" style={{ flex: '1 1 200px' }}><input value={linkPrincipal} onChange={e => setLinkPrincipal(e.target.value)} inputMode="url"
                     placeholder="https://meet.google.com/abc-defg-hij"
-                    style={{ flex: 1, minWidth: 200, padding: '.5rem .8rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.85rem' }} />
+                    style={{ width: '100%', padding: '.5rem .8rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.85rem' }} /></Campo>
                   <button onClick={() => salvarPrincipal(linkPrincipal)}
                     style={{ background: '#c73b82', color: '#fff', border: 0, borderRadius: '.6rem', padding: '.5rem .9rem', fontWeight: 700, fontSize: '.82rem', cursor: 'pointer' }}>
                     Salvar link
@@ -261,6 +230,8 @@ export default function MentoriaPage() {
               </div>
             )}
           </div>
+
+          {carregando && <div style={{ marginBottom: '1.5rem' }}><Esqueleto linhas={2} /></div>}
 
           {/* Salas criadas */}
           {salas.filter(s => !s.principal).length > 0 && (
@@ -306,15 +277,15 @@ export default function MentoriaPage() {
               <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#333', margin: '0 0 1rem' }}>
                 ➕ Criar nova sala privada
               </h2>
-              <div style={{ display: 'flex', gap: '.75rem', flexWrap: 'wrap' }}>
-                <input
+              <div style={{ display: 'flex', gap: '.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <Campo rotulo="Nome da sala" style={{ flex: '1 1 200px' }}><input
                   value={nomeSala} onChange={e => setNomeSala(e.target.value)}
-                  placeholder="Nome da sala..."
+                  placeholder="Ex.: Revisão de Obstetrícia"
                   style={{
-                    flex: 1, minWidth: '200px', padding: '.6rem 1rem', border: '1.5px solid #e0e0e8',
+                    width: '100%', padding: '.6rem 1rem', border: '1.5px solid #e0e0e8',
                     borderRadius: '.6rem', fontSize: '.9rem', outline: 'none',
                   }}
-                />
+                /></Campo>
                 <button
                   onClick={criarSala} disabled={criando || !nomeSala.trim()}
                   style={{
@@ -326,14 +297,14 @@ export default function MentoriaPage() {
                   {criando ? '⏳ Criando...' : '🔗 Criar sala'}
                 </button>
               </div>
-              <input
+              <Campo rotulo="Link do seu Google Meet (opcional)" style={{ marginTop: '.75rem' }}><input
                 value={linkMeet} onChange={e => setLinkMeet(e.target.value)} inputMode="url"
-                placeholder="Link do seu Google Meet (opcional) — https://meet.google.com/abc-defg-hij"
+                placeholder="https://meet.google.com/abc-defg-hij"
                 style={{
-                  width: '100%', marginTop: '.75rem', padding: '.6rem 1rem', border: '1.5px solid #e0e0e8',
+                  width: '100%', padding: '.6rem 1rem', border: '1.5px solid #e0e0e8',
                   borderRadius: '.6rem', fontSize: '.88rem', outline: 'none', boxSizing: 'border-box',
                 }}
-              />
+              /></Campo>
               <p style={{ fontSize: '.75rem', color: '#888', margin: '.4rem 0 0' }}>
                 Com o link, os alunos entram pela sua reunião do Google Meet. Sem link, a sala usa o Jitsi.
               </p>

@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
 REMETENTE = os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com"))
-NOME_REMETENTE = "APROVA_TEGO"
+NOME_REMETENTE = "TEGO AprovaIA"
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp-relay.brevo.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587") or 587)
 SMTP_USER = os.getenv("SMTP_USER", "")
@@ -83,7 +83,7 @@ def enviar_email(to: str, subject: str, html: str) -> tuple[bool, str]:
 
 def moldura(titulo: str, corpo_html: str) -> str:
     return f"""<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #eee;border-radius:12px;overflow:hidden">
-  <div style="background:#c73b82;color:#fff;padding:16px 20px;font-weight:bold;font-size:18px">APROVA_TEGO</div>
+  <div style="background:#c73b82;color:#fff;padding:16px 20px;font-weight:bold;font-size:18px">TEGO AprovaIA</div>
   <div style="padding:20px;color:#222;line-height:1.6"><h2 style="margin-top:0;color:#8b1a5a;font-size:18px">{titulo}</h2>{corpo_html}</div>
-  <div style="padding:12px 20px;font-size:12px;color:#888;border-top:1px solid #eee">APROVA_TEGO — Use seu tempo a seu favor<br>Ideia e Criação: HarrisonCosta@2026 · Estamos em evolução: críticas e dúvidas: mh.cuidarsaude@gmail.com<br>Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera</div>
+  <div style="padding:12px 20px;font-size:12px;color:#888;border-top:1px solid #eee">TEGO AprovaIA — Use seu tempo a seu favor<br>Ideia e Criação: HarrisonCosta@2026 · Estamos em evolução: críticas e dúvidas: mh.cuidarsaude@gmail.com<br>Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera</div>
 </div>"""

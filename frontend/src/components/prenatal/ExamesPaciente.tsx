@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CampoData } from "@/components/CampoData";
+import { Esqueleto } from "@/components/Esqueleto";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import { dataBR } from "@/lib/datas";
 import type { PacienteEscolhida } from "@/lib/pacientes";
@@ -113,7 +114,7 @@ export function ExamesPaciente() {
       )}
 
       {erro && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro}</div>}
-      {pid && exames === null && !erro && <p className="text-sm text-slate-500">Carregando exames…</p>}
+      {pid && exames === null && !erro && <Esqueleto linhas={2} />}
       {exames?.length === 0 && !form && <p className="text-sm text-slate-500">Nenhum exame registrado para esta paciente.</p>}
 
       {!!exames?.length && (

@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
+import { Campo } from "@/components/Campo";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 import { ROLE_LABEL, fmtData } from "@/lib/historico-types";
 import { ConfirmarModal, type Confirmacao } from "@/components/ConfirmarModal";
@@ -19,16 +22,12 @@ const botaoClaro: React.CSSProperties = {
   padding: ".35rem .7rem", borderRadius: 8, border: "1px solid var(--line)", background: "#fff",
   color: "var(--ink-2)", fontWeight: 600, cursor: "pointer", fontSize: ".8rem",
 };
-const campo: React.CSSProperties = { padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 };
+const campo: React.CSSProperties = { width: "100%", height: 40, padding: "0 .7rem", border: "1px solid var(--line)", borderRadius: 8 };
+const linha: React.CSSProperties = { alignItems: "flex-end" };
 
 export function useTurmas() {
-  const [turmas, setTurmas] = useState<Turma[] | null>(null);
-  const recarregar = useCallback(async () => {
-    try { setTurmas((await apiGet<{ turmas: Turma[] }>("/api/turmas")).turmas); }
-    catch { setTurmas([]); }
-  }, []);
-  useEffect(() => { recarregar(); }, [recarregar]);
-  return { turmas, recarregar };
+  const { dados, erro, recarregar } = useDados<{ turmas: Turma[] }>("/api/turmas");
+  return { turmas: dados?.turmas ?? (erro ? [] : null), erro, recarregar };
 }
 
 /** Card do aluno: entrar numa turma com o código do mentor. */
@@ -62,9 +61,10 @@ export function EntrarTurma({ turmas, onMudou }: { turmas: Turma[] | null; onMud
           Peça o código da turma ao seu mentor. Só os mentores das suas turmas veem o seu desempenho.
         </p>
       )}
-      <div className="row">
-        <input value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="Código (ex.: K7MQ2P)"
-          maxLength={12} aria-label="Código da turma" style={{ ...campo, textTransform: "uppercase", letterSpacing: ".1em", width: 180 }} />
+      <div className="row" style={linha}>
+        <Campo rotulo="Código da turma" style={{ width: 180 }}>
+          <input value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="Ex.: K7MQ2P" maxLength={12} style={{ ...campo, letterSpacing: ".06em" }} />
+        </Campo>
         <button onClick={entrar} disabled={enviando || !codigo.trim()} style={{ ...botao, opacity: enviando || !codigo.trim() ? 0.6 : 1 }}>
           {enviando ? "Entrando…" : "Entrar na turma"}
         </button>
@@ -75,7 +75,7 @@ export function EntrarTurma({ turmas, onMudou }: { turmas: Turma[] | null; onMud
 }
 
 /** Aba do professor/mentor/admin: criar turmas, ver código e membros. */
-export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | null; onMudou: () => void; role: string }) {
+export function GerenciarTurmas({ turmas, erroLista, onMudou, role }: { turmas: Turma[] | null; erroLista?: string; onMudou: () => void; role: string }) {
   const [nome, setNome] = useState("");
   const [erro, setErro] = useState("");
   const [aberta, setAberta] = useState<string | null>(null);
@@ -118,40 +118,41 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
   }
 
   function copiar(t: Turma) {
-    const texto = `Entre na turma "${t.nome}" do APROVA TEGO: abra ${window.location.origin}/historico e use o código ${t.codigo}`;
+    const texto = `Entre na turma "${t.nome}" do TEGO AprovaIA: abra ${window.location.origin}/historico e use o código ${t.codigo}`;
     navigator.clipboard?.writeText(texto).then(() => { setCopiado(t.id); setTimeout(() => setCopiado(null), 2000); });
   }
 
   return (
     <div className="stack">
       <ConfirmarModal pedido={confirma} onFechar={() => setConfirma(null)} />
-      {erro && <div className="card" style={{ background: "var(--bad-50)", color: "var(--bad)", borderColor: "var(--bad)" }}>{erro}</div>}
+      {(erro || erroLista) && <div role="alert" className="card" style={{ background: "var(--bad-50)", color: "var(--bad)", borderColor: "var(--bad)" }}>{erro || erroLista}</div>}
 
       <div className="card">
         <h3 style={{ margin: "0 0 6px" }}>Nova turma</h3>
         <p style={{ margin: "0 0 10px", fontSize: ".85rem", color: "var(--ink-3)" }}>
           Crie a turma e envie o código aos alunos. {role === "admin" ? "Como administrador, você vê todas as turmas." : "Você verá o histórico de quem entrar."}
         </p>
-        <div className="row">
-          <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da turma (ex.: TEGO 2027 — manhã)"
-            maxLength={120} aria-label="Nome da turma" style={{ ...campo, flex: 1, minWidth: 220 }} />
+        <div className="row" style={linha}>
+          <Campo rotulo="Nome da turma" style={{ flex: "1 1 220px" }}>
+            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: TEGO 2027 manhã" maxLength={120} style={campo} />
+          </Campo>
           <button onClick={criar} disabled={nome.trim().length < 2} style={{ ...botao, opacity: nome.trim().length < 2 ? 0.6 : 1 }}>Criar turma</button>
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <input value={codigoEntrar} onChange={(e) => setCodigoEntrar(e.target.value.toUpperCase())}
-            placeholder="Código de outra turma" aria-label="Código para entrar como mentor"
-            style={{ ...campo, width: 200, textTransform: "uppercase" }} />
+        <div className="row" style={{ ...linha, marginTop: 14 }}>
+          <Campo rotulo="Código de outra turma" style={{ flex: "0 1 220px" }}>
+            <input value={codigoEntrar} onChange={(e) => setCodigoEntrar(e.target.value.toUpperCase())} placeholder="Ex.: K7MQ2P" maxLength={12} style={campo} />
+          </Campo>
           <button onClick={entrarComoMentor} style={botaoClaro}>Entrar como co-mentor</button>
         </div>
       </div>
 
-      {turmas === null && <div className="card">Carregando turmas…</div>}
-      {turmas && turmas.length === 0 && <div className="card" style={{ color: "var(--ink-3)" }}>Nenhuma turma ainda.</div>}
+      {turmas === null && <Esqueleto linhas={3} />}
+      {turmas && turmas.length === 0 && !erroLista && <div className="card" style={{ color: "var(--ink-3)" }}>Nenhuma turma ainda.</div>}
 
       {turmas?.map((t) => (
         <div key={t.id} className="card" style={{ marginTop: 0, opacity: t.ativa ? 1 : 0.7 }}>
           <div className="row between">
-            <div>
+            <div style={{ flex: "1 1 240px", minWidth: 0, overflowWrap: "anywhere" }}>
               <strong>{t.nome}</strong>{!t.ativa && <span style={{ marginLeft: 6, color: "var(--ink-3)" }}>(desativada)</span>}
               <div style={{ fontSize: ".78rem", color: "var(--ink-3)" }}>
                 {t.alunos} {t.alunos === 1 ? "aluno" : "alunos"} · {t.docentes} {t.docentes === 1 ? "mentor" : "mentores"}
@@ -172,9 +173,9 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
           </div>
           {aberta === t.id && (
             <div style={{ marginTop: 10 }}>
-              {membros === null ? <p>Carregando…</p> : membros.map((m) => (
+              {membros === null ? <Esqueleto linhas={2} /> : membros.map((m) => (
                 <div key={m.id} className="row between" style={{ borderTop: "1px solid var(--line)", padding: "6px 0", fontSize: ".86rem" }}>
-                  <span><strong>{m.nome}</strong> <span style={{ color: "var(--ink-3)" }}>· {m.papel === "docente" ? (ROLE_LABEL[m.role] ?? "Mentor") : "Aluno"} · {m.email}</span></span>
+                  <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}><strong>{m.nome}</strong> <span style={{ color: "var(--ink-3)" }}>· {m.papel === "docente" ? (ROLE_LABEL[m.role] ?? "Mentor") : "Aluno"} · {m.email}</span></span>
                   <button onClick={() => remover(t, m)} style={{ ...botaoClaro, color: "var(--bad)" }}>Remover</button>
                 </div>
               ))}

@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Esqueleto } from "@/components/Esqueleto";
+import { Creditos } from "@/components/Rodape";
+import { useDados } from "@/lib/dados";
 import { ativarBiometria, credencialLocal, esquecerCredencialLocal, temBiometriaNoAparelho } from "@/lib/biometria";
 import { dataBR } from "@/lib/datas";
 import { guardarToken } from "@/lib/sessao";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
+import { apiDelete, apiPatch, apiPost } from "@/lib/tego-api";
 
 type Biometria = { id: string; credential_id: string; aparelho: string; criada_em: string };
 type Perfil = { id: string; nome: string; email: string; role: string; email_fixo: boolean; biometrias: Biometria[] };
@@ -36,14 +39,7 @@ function atualizarLogin(mudou: { nome?: string; email?: string }) {
 }
 
 export default function MeusDadosPage() {
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
-  const [erro, setErro] = useState("");
-
-  const carregar = useCallback(async () => {
-    try { setPerfil(await apiGet<Perfil>("/api/meus-dados/perfil")); setErro(""); }
-    catch (e) { setErro(erroDe(e).texto); }
-  }, []);
-  useEffect(() => { carregar(); }, [carregar]);
+  const { dados: perfil, erro, carregando, recarregar: carregar } = useDados<Perfil>("/api/meus-dados/perfil");
 
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }}>
@@ -54,13 +50,17 @@ export default function MeusDadosPage() {
         </div>
       </div>
       {erro && <div role="alert" className="card" style={{ background: "var(--bad-50)", borderColor: "var(--bad)", color: "var(--bad)" }}>{erro}</div>}
-      {!perfil && !erro && <div className="card">Carregando seus dados…</div>}
+      {carregando && <Esqueleto linhas={6} />}
       {perfil && (<>
         <Nome perfil={perfil} onMudou={carregar} />
         <Email perfil={perfil} onMudou={carregar} />
         <Senha email={perfil.email} />
         <Biometrias perfil={perfil} onMudou={carregar} />
       </>)}
+      <div className="card" style={{ fontSize: ".82rem", color: "var(--ink-2)", lineHeight: 1.7 }}>
+        <h3 style={{ margin: "0 0 4px", color: "var(--ink)" }}>Sobre o TEGO AprovaIA</h3>
+        <Creditos />
+      </div>
     </div>
   );
 }

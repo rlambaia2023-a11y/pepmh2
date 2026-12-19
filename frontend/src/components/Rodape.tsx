@@ -1,21 +1,29 @@
 import React from 'react';
 
 export const SLOGAN = 'Use seu tempo a seu favor';
+export const CONTATO = 'mh.cuidarsaude@gmail.com';
+/** Commit publicado (muda sozinho a cada deploy). Aparece no pé do menu e em Meus dados. */
+export const VERSAO = process.env.NEXT_PUBLIC_VERSAO;
 
-/** Rodapé único do sistema. A versão é o commit publicado (muda sozinha a cada deploy). */
+const link: React.CSSProperties = { color: 'inherit', textDecoration: 'underline' };
+
+/** Créditos completos: só em Meus dados, para não repetir em toda tela. */
+export function Creditos() {
+  return (
+    <>
+      Ideia e Criação: HarrisonCosta@2026<br />
+      Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera<br />
+      Estamos em evolução. Críticas e dúvidas: <a href={`mailto:${CONTATO}`} style={link}>{CONTATO}</a><br />
+      Versão {VERSAO}
+    </>
+  );
+}
+
+/** Rodapé curto das telas sem menu (login e sala da teleconsulta). */
 export default function Rodape({ style }: { style?: React.CSSProperties }) {
   return (
-    <footer style={{
-      textAlign: 'center', fontSize: '.7rem', color: 'var(--muted, #767676)', lineHeight: 1.8, ...style,
-    }}>
-      <strong>APROVA_TEGO — {SLOGAN}</strong><br />
-      Ideia e Criação: HarrisonCosta@2026 ·{' '}
-      Estamos em evolução: críticas e dúvidas:{' '}
-      <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>
-        mh.cuidarsaude@gmail.com
-      </a>
-      <br />Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera
-      <br />versão {process.env.NEXT_PUBLIC_VERSAO}
+    <footer style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--ink-2)', lineHeight: 1.6, ...style }}>
+      TEGO AprovaIA · <a href={`mailto:${CONTATO}`} style={link}>{CONTATO}</a>
     </footer>
   );
 }

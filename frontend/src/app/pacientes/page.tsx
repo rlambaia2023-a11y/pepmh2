@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Campo } from "@/components/Campo";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
 import { PacienteModal } from "@/components/pacientes/PacienteModal";
 import { apiGet, apiPatch } from "@/lib/tego-api";
 import { dataBR, dataHoraBR } from "@/lib/datas";
@@ -16,21 +19,17 @@ const resumo = (p: Paciente) =>
   [p.data_nascimento && `${dataBR(p.data_nascimento)} (${p.idade} anos)`, cpfBR(p.cpf), p.telefone].filter(Boolean).join(" · ");
 
 export default function PacientesPage() {
-  const [lista, setLista] = useState<Paciente[] | null>(null);
   const [busca, setBusca] = useState("");
+  const [buscaPronta, setBuscaPronta] = useState("");       // espera a pessoa parar de digitar
   const [arquivadas, setArquivadas] = useState(false);
   const [erro, setErro] = useState("");
   const [modal, setModal] = useState<{ paciente: Paciente | null } | null>(null);
   const [ficha, setFicha] = useState<{ paciente: Paciente; historico: Evento[] } | null>(null);
 
-  const carregar = useCallback(async () => {
-    try {
-      const r = await apiGet<{ pacientes: Paciente[] }>(
-        `/api/pacientes/lista?limite=200&arquivadas=${arquivadas}&busca=${encodeURIComponent(busca.trim())}`);
-      setLista(r.pacientes ?? []); setErro("");
-    } catch (e) { setLista([]); setErro(e instanceof Error ? e.message : "Erro ao carregar as pacientes."); }
-  }, [busca, arquivadas]);
-  useEffect(() => { const t = setTimeout(carregar, 250); return () => clearTimeout(t); }, [carregar]);
+  useEffect(() => { const t = setTimeout(() => setBuscaPronta(busca.trim()), 250); return () => clearTimeout(t); }, [busca]);
+  const { dados, erro: erroLista, carregando, recarregar: carregar } = useDados<{ pacientes: Paciente[] }>(
+    `/api/pacientes/lista?limite=200&arquivadas=${arquivadas}&busca=${encodeURIComponent(buscaPronta)}`);
+  const lista = dados?.pacientes ?? null;
 
   async function abrir(id: string) {
     try { setFicha(await apiGet<{ paciente: Paciente; historico: Evento[] }>(`/api/pacientes/${id}`)); setErro(""); }
@@ -56,18 +55,20 @@ export default function PacientesPage() {
             className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ Nova paciente</button>
         </div>
 
-        {erro && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro}</div>}
+        {(erro || erroLista) && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro || erroLista}</div>}
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center gap-4 flex-wrap">
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou telefone" aria-label="Buscar pacientes"
-              className="flex-1 min-w-[220px] border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
-            <label className="text-sm text-slate-600 flex items-center gap-2">
+          <div className="flex items-end gap-4 flex-wrap">
+            <Campo rotulo="Buscar pacientes" className="flex-1 min-w-[220px]">
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF ou telefone"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+            </Campo>
+            <label className="text-sm text-slate-600 flex items-center gap-2 py-2">
               <input type="checkbox" checked={arquivadas} onChange={(e) => setArquivadas(e.target.checked)} /> Ver arquivadas
             </label>
           </div>
-          {lista === null && <p className="text-sm text-slate-500">Carregando pacientes…</p>}
-          {lista?.length === 0 && !erro && (
+          {carregando && <Esqueleto linhas={5} />}
+          {lista?.length === 0 && !erroLista && (
             <p className="text-sm text-slate-500 py-4 text-center">
               {busca.trim() ? "Nenhuma paciente encontrada com essa busca." : arquivadas ? "Nenhuma ficha arquivada." : "Nenhuma paciente cadastrada. Comece por “Nova paciente”."}
             </p>

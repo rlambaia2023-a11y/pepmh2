@@ -2,6 +2,9 @@
 
 import { dataHoraBR } from "@/lib/datas";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Campo } from "@/components/Campo";
+import { Esqueleto } from "@/components/Esqueleto";
+import { usePerfil } from "@/lib/perfis";
 import { apiDelete, apiGet, apiPost } from "@/lib/tego-api";
 
 type Fonte = { titulo: string; url: string };
@@ -114,7 +117,7 @@ function Resposta({ item, onApagar }: { item: Item; onApagar?: () => void }) {
 }
 
 export default function PergunteIaPage() {
-  const [role, setRole] = useState<string | null>(null);
+  const role = usePerfil();
   const [pergunta, setPergunta] = useState("");
   const [conversa, setConversa] = useState<Item[]>([]);
   const [historico, setHistorico] = useState<Item[]>([]);
@@ -122,13 +125,6 @@ export default function PergunteIaPage() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const fimRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("mt_user") || "null");
-      setRole(u?.role ?? "aluno");
-    } catch { setRole("aluno"); }
-  }, []);
 
   const docente = role !== null && DOCENTES.includes(role);
 
@@ -173,7 +169,7 @@ export default function PergunteIaPage() {
     }
   }
 
-  if (role === null) return <div className="loading">Carregando…</div>;
+  if (role === null) return <Esqueleto linhas={6} />;
 
   if (!docente) {
     return (
@@ -243,15 +239,15 @@ export default function PergunteIaPage() {
           )}
 
           <div className="card" style={{ position: "sticky", bottom: 10 }}>
-            <textarea
+            <Campo rotulo="Sua pergunta"><textarea
               className="in"
               value={pergunta}
               onChange={(e) => setPergunta(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) perguntar(); }}
-              placeholder="Escreva sua dúvida de GO… (ex.: conduta no DPP com feto vivo)"
+              placeholder="Ex.: conduta no DPP com feto vivo"
               maxLength={4000}
               style={{ minHeight: 80 }}
-            />
+            /></Campo>
             <div className="row between" style={{ marginTop: 8 }}>
               <span className="tiny muted">
                 {conversa.length > 0 ? "A IA lembra das últimas perguntas desta conversa. " : ""}

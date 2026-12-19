@@ -1,5 +1,6 @@
 "use client";
 
+import { Esqueleto } from "@/components/Esqueleto";
 import { dataBR, hojeISO, somaDias } from "@/lib/datas";
 import { useCallback, useEffect, useState } from "react";
 import { apiGet, apiPatch, apiPost } from "@/lib/tego-api";
@@ -69,7 +70,7 @@ export function TegoCronograma({ onIr }: { onIr: (destino: DestinoCronograma) =>
   }
 
   const caixa = "bg-slate-800 rounded-xl border border-slate-700 p-5";
-  if (carregando && !cr) return <div className="text-slate-400 text-sm">Montando seu cronograma…</div>;
+  if (carregando && !cr) return <Esqueleto escuro cartoes={2} linhas={5} />;
 
   const hoje = hojeISO();
   const totalHoras = DIAS.reduce((s, d) => s + (Number(horas[d]) || 0), 0);

@@ -1,7 +1,10 @@
 "use client";
 
 import { dataHoraBR } from "@/lib/datas";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Campo } from "@/components/Campo";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
 import { ProntuarioForm } from "@/components/ProntuarioForm";
 import { SoapViewer } from "@/components/SoapViewer";
 import { apiGet, apiPost } from "@/lib/tego-api";
@@ -24,17 +27,14 @@ export default function ProntuarioPage() {
   const [salvo, setSalvo] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
-  const [lista, setLista] = useState<Item[]>([]);
   const [busca, setBusca] = useState("");
+  const [buscaPronta, setBuscaPronta] = useState("");       // espera a pessoa parar de digitar
   const [aberto, setAberto] = useState<Completo | null>(null);
 
-  const carregarLista = useCallback(async (q = "") => {
-    try {
-      const r = await apiGet<{ prontuarios: Item[] }>(`/api/prontuario/lista${q ? `?busca=${encodeURIComponent(q)}` : ""}`);
-      setLista(r.prontuarios ?? []);
-    } catch { /* lista é complementar */ }
-  }, []);
-  useEffect(() => { carregarLista(); }, [carregarLista]);
+  useEffect(() => { const t = setTimeout(() => setBuscaPronta(busca.trim()), 250); return () => clearTimeout(t); }, [busca]);
+  const { dados, erro: erroLista, carregando, recarregar } = useDados<{ prontuarios: Item[] }>(
+    `/api/prontuario/lista${buscaPronta ? `?busca=${encodeURIComponent(buscaPronta)}` : ""}`);
+  const lista = dados?.prontuarios ?? [];
 
   async function gerarSoap(dados: Dados) {
     setLoading(true); setSoap(null); setSalvo(null); setErro(""); setUltimo(dados);
@@ -60,7 +60,7 @@ export default function ProntuarioPage() {
         historico: ultimo.historico, soap, fonte,
       });
       setSalvo(r.id);
-      carregarLista(busca);
+      recarregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally { setSalvando(false); }
@@ -76,8 +76,8 @@ export default function ProntuarioPage() {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">APROVA_TEGO</h1>
-            <p className="text-slate-500 text-sm">Prontuário Inteligente — Ginecologia e Obstetrícia</p>
+            <h1 className="text-2xl font-bold text-slate-800">Prontuário + IA</h1>
+            <p className="text-slate-500 text-sm">Prontuário inteligente de Ginecologia e Obstetrícia</p>
           </div>
           {fonte && fonte !== "unavailable" && (
             <span className="text-xs px-3 py-1 rounded-full font-medium bg-blue-100 text-blue-700">
@@ -112,13 +112,16 @@ export default function ProntuarioPage() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-end justify-between gap-3 flex-wrap">
             <h2 className="font-semibold text-slate-700 text-lg">🗂️ Meus prontuários</h2>
-            <input value={busca} onChange={(e) => { setBusca(e.target.value); carregarLista(e.target.value); }}
-              placeholder="Buscar por paciente ou texto" aria-label="Buscar prontuários"
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm min-w-[220px]" />
+            <Campo rotulo="Buscar prontuários">
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Paciente ou texto"
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm min-w-[220px]" />
+            </Campo>
           </div>
-          {lista.length === 0 && <p className="text-sm text-slate-400">Nenhum prontuário salvo ainda.</p>}
+          {carregando && <Esqueleto linhas={3} />}
+          {erroLista && <p role="alert" className="text-sm text-red-700">{erroLista}</p>}
+          {dados && lista.length === 0 && <p className="text-sm text-slate-500">{buscaPronta ? "Nenhum prontuário encontrado com essa busca." : "Nenhum prontuário salvo ainda."}</p>}
           {lista.map((p) => (
             <button key={p.id} onClick={() => abrir(p.id)}
               className="w-full text-left border border-slate-100 hover:border-pink-200 rounded-lg px-4 py-3">

@@ -155,11 +155,11 @@ h3 { font-size: .98rem; font-weight: 700; }
   color: var(--ink-2);
   font-weight: 500;
   text-decoration: none;
-  transition: background .12s;
 }
 
 .side a .icon { color: var(--brand); }
-.side a:hover { background: var(--brand-50); }
+/* Só a tela atual tem fundo: passar o mouse (ou o toque no celular) muda a cor do texto, para não parecer duas opções marcadas */
+@media (hover: hover) { .side a:hover { color: var(--brand); } }
 
 .side a.active {
   background: var(--brand);
@@ -167,6 +167,28 @@ h3 { font-size: .98rem; font-weight: 700; }
 }
 
 .side a.active .icon { color: #fff; }
+@media (hover: hover) { .side a.active:hover { color: #fff; } }
+
+.side .sair {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  margin: 1px 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.side .sair:hover { color: var(--brand); }
+
+.side .side-pe { padding: 4px 12px 12px; font-size: .72rem; color: var(--ink-2); line-height: 1.6; overflow-wrap: anywhere; }
+.side .side-pe a { display: inline; padding: 0; margin: 0; color: inherit; font-weight: inherit; text-decoration: underline; }
 
 .side .sep {
   height: 1px;
@@ -617,6 +639,29 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px var(--brand);
 }
+
+/* ===== Carregamento (components/Esqueleto) ===== */
+.esq { display: grid; gap: 10px; }
+.esq i { display: block; border-radius: 10px; background: #e6eaf0; animation: esq 1.3s ease-in-out infinite; }
+.esq.escuro i { background: #334155; }
+.esq-linha { height: 46px; }
+.esq-cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.esq-cartoes i { height: 76px; }
+@keyframes esq { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .esq i { animation: none; } }
+
+/* ===== Convite para o primeiro cadastro (components/pacientes/PrimeiraPaciente) ===== */
+.primeira {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 16px 18px; border: 1px solid var(--brand-100); border-radius: var(--r); background: #fff; color: var(--ink);
+}
+.primeira > div:first-child { flex: 1 1 240px; }
+.primeira p { margin: 2px 0 0; font-size: .86rem; color: var(--ink-2); }
+
+/* ===== Rótulo visível (components/Campo) ===== */
+.campo { display: block; min-width: 0; }
+.campo > span { display: block; font-size: .78rem; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.campo.escuro > span { color: #cbd5e1; font-weight: 500; }
 
 /* ===== Misc ===== */
 .tip {

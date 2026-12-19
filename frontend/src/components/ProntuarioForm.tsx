@@ -1,5 +1,6 @@
 "use client";
 
+import { Campo } from "@/components/Campo";
 import { useState } from "react";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import type { PacienteEscolhida } from "@/lib/pacientes";
@@ -68,10 +69,10 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
 
       {/* Tipo de consulta */}
       <div>
-        <label className="block text-sm font-medium text-slate-600 mb-1">
+        <label htmlFor="pront-tipo" className="block text-sm font-medium text-slate-600 mb-1">
           Tipo de consulta
         </label>
-        <select
+        <select id="pront-tipo"
           value={tipo}
           onChange={(e) => setTipo(e.target.value)}
           className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
@@ -86,10 +87,10 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
 
       {/* Texto livre */}
       <div>
-        <label className="block text-sm font-medium text-slate-600 mb-1">
+        <label htmlFor="pront-texto" className="block text-sm font-medium text-slate-600 mb-1">
           Descreva o caso livremente
         </label>
-        <textarea
+        <textarea id="pront-texto"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           rows={8}
@@ -110,42 +111,36 @@ export function ProntuarioForm({ onSubmit, loading }: Props) {
 
         {mostrarHistorico && (
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <input
-              placeholder="Idade"
+            <Campo rotulo="Idade"><input
               value={historico.idade}
               onChange={(e) => setHistorico({ ...historico, idade: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <input
-              placeholder="G (gestações)"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
+            <Campo rotulo="G (gestações)"><input
               value={historico.gestacoes}
               onChange={(e) => setHistorico({ ...historico, gestacoes: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <input
-              placeholder="P (partos)"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
+            <Campo rotulo="P (partos)"><input
               value={historico.partos}
               onChange={(e) => setHistorico({ ...historico, partos: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <input
-              placeholder="A (abortos)"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
+            <Campo rotulo="A (abortos)"><input
               value={historico.abortos}
               onChange={(e) => setHistorico({ ...historico, abortos: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <input
-              placeholder="Alergias"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
+            <Campo rotulo="Alergias" className="col-span-2"><input
               value={historico.alergias}
               onChange={(e) => setHistorico({ ...historico, alergias: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm col-span-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <input
-              placeholder="Comorbidades (separadas por vírgula)"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
+            <Campo rotulo="Comorbidades (separadas por vírgula)" className="col-span-2"><input
               value={historico.comorbidades}
               onChange={(e) => setHistorico({ ...historico, comorbidades: e.target.value })}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm col-span-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            /></Campo>
           </div>
         )}
       </div>

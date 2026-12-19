@@ -101,7 +101,7 @@ async def aprovar_usuario(user_id: UUID, admin=Depends(require_admin)):
         user_id,
     )
     _avisar_usuario(row["email"], "Seu cadastro foi aprovado 🎉",
-                    f"""<p>Olá, {row['nome'].split(' ')[0]}! Seu acesso ao APROVA_TEGO foi liberado.</p>
+                    f"""<p>Olá, {row['nome'].split(' ')[0]}! Seu acesso ao TEGO AprovaIA foi liberado.</p>
                     <p><a href="{FRONTEND_URL}/login" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">Entrar agora</a></p>""")
     return {"ok": True, "message": f"Usuário {row['nome']} aprovado."}
 
@@ -120,7 +120,7 @@ async def rejeitar_usuario(user_id: UUID, admin=Depends(require_admin)):
                 "UPDATE usuarios SET ativo=false, cadastro_status='rejeitado', updated_at=NOW() WHERE id=$1",
                 user_id,
             )
-    _avisar_usuario(row["email"], "Sobre o seu cadastro no APROVA_TEGO",
+    _avisar_usuario(row["email"], "Sobre o seu cadastro no TEGO AprovaIA",
                     f"""<p>Olá, {row['nome'].split(' ')[0]}. Seu cadastro não foi aprovado.
                     Se achar que houve engano, responda para mh.cuidarsaude@gmail.com.</p>""")
     return {"ok": True, "message": f"Cadastro de {row['nome']} rejeitado."}
@@ -145,7 +145,7 @@ async def obter_usuario(user_id: UUID, admin=Depends(require_admin)):
 async def teste_email(admin=Depends(require_admin)):
     from app.services.email import enviar_email, moldura
     ok, detalhe = await asyncio.to_thread(
-        enviar_email, admin["email"], "Teste de e-mail do APROVA_TEGO",
+        enviar_email, admin["email"], "Teste de e-mail do TEGO AprovaIA",
         moldura("Teste de e-mail", "<p>Se você recebeu esta mensagem, o envio pela Brevo está funcionando.</p>"))
     return {"ok": ok, "detalhe": detalhe, "para": admin["email"]}
 
@@ -305,7 +305,7 @@ async def alterar_email(user_id: UUID, req: AtualizarEmailReq, admin=Depends(req
                 "mensagem": "E-mail corrigido. " + ("Enviamos um código de confirmação para o novo endereço."
                             if enviado else "Não conseguimos enviar o código agora; o usuário pode pedir o reenvio.")}
     _avisar_usuario(novo, "Seu e-mail de acesso foi atualizado",
-                    f"""<p>Olá, {html.escape(u['nome'].split(' ')[0])}! A partir de agora, entre no APROVA_TEGO com este e-mail.
+                    f"""<p>Olá, {html.escape(u['nome'].split(' ')[0])}! A partir de agora, entre no TEGO AprovaIA com este e-mail.
                     Sua senha continua a mesma.</p>
                     <p><a href="{FRONTEND_URL}/login" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">Entrar</a></p>""")
     return {"ok": True, "email": novo, "mensagem": "E-mail alterado. Avisamos o usuário no novo endereço."}

@@ -162,7 +162,7 @@ async def confirmar_troca_email(req: EmailConfirmarReq, usuario=Depends(get_usua
     await pool.execute("DELETE FROM email_codigos WHERE usuario_id = $1", usuario["id"])
     logger.info("Usuário %s trocou o próprio e-mail", usuario["id"])
     _avisar_usuario(usuario["email"], "O e-mail da sua conta foi trocado",
-                    f"""<p>Olá, {escape(usuario['nome'].split(' ')[0])}! Sua conta no APROVA_TEGO agora usa outro e-mail para entrar.</p>
+                    f"""<p>Olá, {escape(usuario['nome'].split(' ')[0])}! Sua conta no TEGO AprovaIA agora usa outro e-mail para entrar.</p>
                     <p>Se não foi você, responda para mh.cuidarsaude@gmail.com o quanto antes.</p>""")
     return {"ok": True, "email": novo, "mensagem": "E-mail trocado. Use o novo no próximo acesso."}
 

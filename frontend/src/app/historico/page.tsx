@@ -1,7 +1,11 @@
 "use client";
 
+import { Campo } from "@/components/Campo";
 import { CampoData } from "@/components/CampoData";
-import React, { useCallback, useEffect, useState } from "react";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
+import { usePerfil } from "@/lib/perfis";
+import React, { useEffect, useState } from "react";
 import { HistoricoView } from "@/components/historico/HistoricoView";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 import { AlunoResumo, Historico, ROLE_LABEL, fmtData } from "@/lib/historico-types";
@@ -14,14 +18,11 @@ type Aba = "meu" | "alunos" | "turmas";
 const DOCENTES = ["admin", "professor", "mentor"];
 
 export default function HistoricoPage() {
-  const [role, setRole] = useState<string | null>(null);
+  const role = usePerfil();
   const [aba, setAba] = useState<Aba>("meu");
-  const [meu, setMeu] = useState<Historico | null>(null);
-  const [alunos, setAlunos] = useState<AlunoResumo[] | null>(null);
   const [alunoSel, setAlunoSel] = useState<Historico | null>(null);
   const [busca, setBusca] = useState("");
   const [erro, setErro] = useState("");
-  const [carregando, setCarregando] = useState(true);
   const [dataProva, setDataProva] = useState("");
   const [dataProvaOk, setDataProvaOk] = useState(true);
   const [msgData, setMsgData] = useState("");
@@ -31,41 +32,19 @@ export default function HistoricoPage() {
   const [filtroStatus, setFiltroStatus] = useState("");
   const [pagina, setPagina] = useState(1);
   const [confirma, setConfirma] = useState<Confirmacao | null>(null);
-  const { turmas, recarregar: recarregarTurmas } = useTurmas();
-
-  useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("mt_user") || "null");
-      setRole(u?.role ?? "aluno");
-    } catch { setRole("aluno"); }
-  }, []);
+  const { turmas, erro: erroTurmas, recarregar: recarregarTurmas } = useTurmas();
 
   const docente = role !== null && DOCENTES.includes(role);
 
-  const carregarMeu = useCallback(async () => {
-    setCarregando(true); setErro("");
-    try {
-      const h = await apiGet<Historico>("/api/historico/me");
-      setMeu(h);
-      setDataProva(h.preferencias.data_prova ?? "");
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao carregar o histórico.");
-    } finally { setCarregando(false); }
-  }, []);
+  const { dados: meu, erro: erroMeu, carregando, recarregar: carregarMeu } = useDados<Historico>("/api/historico/me");
+  const dataSalva = meu?.preferencias.data_prova ?? "";
+  useEffect(() => { setDataProva(dataSalva); setDataProvaOk(true); }, [dataSalva]);
 
-  const carregarAlunos = useCallback(async () => {
-    setErro("");
-    try {
-      const r = await apiGet<{ alunos: AlunoResumo[] }>(`/api/historico/alunos${filtroTurma ? `?turma_id=${filtroTurma}` : ""}`);
-      setAlunos(r.alunos);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao carregar os alunos.");
-    }
-  }, [filtroTurma]);
-
-  useEffect(() => { if (role) carregarMeu(); }, [role, carregarMeu]);
-  useEffect(() => { if (aba === "alunos" && docente) carregarAlunos(); }, [filtroTurma]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (aba === "alunos" && docente && alunos === null) carregarAlunos(); }, [aba, docente, alunos, carregarAlunos]);
+  // Fora da aba Alunos a url fica null: ao voltar, confere de novo (o dado guardado aparece na hora)
+  const { dados: dadosAlunos, erro: erroAlunos, recarregar: recarregarAlunos } = useDados<{ alunos: AlunoResumo[] }>(
+    aba === "alunos" && docente ? `/api/historico/alunos${filtroTurma ? `?turma_id=${filtroTurma}` : ""}` : null);
+  const alunos = dadosAlunos?.alunos ?? null;
+  const aviso = erro || (aba === "meu" ? erroMeu : aba === "alunos" ? erroAlunos : "");
 
   // master, professores e mentores podem apagar simulados (os seus e os dos alunos das suas turmas)
   function apagarSimulado(id: string, dono: { id: string; nome: string }, meuProprio: boolean) {
@@ -74,7 +53,7 @@ export default function HistoricoPage() {
       texto: "Ele sai do histórico e as notas dele deixam de contar. Não dá para desfazer.",
       onConfirmar: async () => {
         await apiDelete(`/api/historico/simulados/${id}`);
-        if (meuProprio) await carregarMeu(); else { await abrirAluno(dono.id); setAlunos(null); }
+        if (meuProprio) await carregarMeu(); else { await abrirAluno(dono.id); recarregarAlunos(); }
       },
     });
   }
@@ -141,15 +120,15 @@ export default function HistoricoPage() {
 
       <ConfirmarModal pedido={confirma} onFechar={() => setConfirma(null)} />
 
-      {erro && (
+      {aviso && (
         <div className="card" style={{ background: "var(--bad-50)", borderColor: "var(--bad)", color: "var(--bad)", marginBottom: 14 }}>
-          {erro}
+          {aviso}
         </div>
       )}
 
       {aba === "meu" && (
         <>
-          {carregando && !meu && <div className="card">Carregando histórico…</div>}
+          {carregando && <Esqueleto cartoes={4} linhas={4} />}
           {meu && (
             <>
               {!docente && <EntrarTurma turmas={turmas} onMudou={() => { recarregarTurmas(); }} />}
@@ -171,25 +150,25 @@ export default function HistoricoPage() {
 
       {aba === "alunos" && docente && !alunoSel && (
         <div className="card">
-          <div className="row between" style={{ marginBottom: 10 }}>
-            <h3 style={{ margin: 0 }}>Alunos ({alunos?.length ?? "…"})</h3>
+          <div className="row between" style={{ marginBottom: 10, alignItems: "flex-end" }}>
+            <h3 style={{ margin: 0, alignSelf: "center" }}>Alunos ({alunos?.length ?? "…"})</h3>
             {turmas && turmas.length > 0 && (
-              <select value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)} aria-label="Filtrar por turma"
-                style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 }}>
+              <Campo rotulo="Turma" style={{ flex: "0 1 220px" }}><select value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)}
+                style={{ width: "100%", padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 }}>
                 <option value="">Todas as minhas turmas</option>
                 {turmas.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
+              </select></Campo>
             )}
-            <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} aria-label="Filtrar por status"
+            <Campo rotulo="Status"><select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}
               style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 }}>
               <option value="">Todos os status</option>
               <option value="alerta">Com alerta</option>
               <option value="ok">Sem alerta</option>
-            </select>
-            <input type="search" aria-label="Buscar aluno por nome ou e-mail" placeholder="Buscar por nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)}
-              style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8, minWidth: 260 }} />
+            </select></Campo>
+            <Campo rotulo="Buscar aluno" style={{ flex: "1 1 220px" }}><input type="search" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)}
+              style={{ width: "100%", padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 }} /></Campo>
           </div>
-          {alunos === null && <p>Carregando alunos…</p>}
+          {alunos === null && !erroAlunos && <Esqueleto linhas={5} />}
           {alunos !== null && filtrados.length === 0 && (
             <p style={{ color: "var(--ink-3)" }}>
               {alunos.length === 0 && role !== "admin"
@@ -232,7 +211,7 @@ export default function HistoricoPage() {
       )}
 
       {aba === "turmas" && docente && role && (
-        <GerenciarTurmas turmas={turmas} role={role} onMudou={() => { recarregarTurmas(); setAlunos(null); }} />
+        <GerenciarTurmas turmas={turmas} erroLista={erroTurmas} role={role} onMudou={recarregarTurmas} />
       )}
 
       {aba === "alunos" && docente && alunoSel && (
@@ -252,9 +231,9 @@ export default function HistoricoPage() {
 
           <div className="card">
             <h3 style={{ margin: "0 0 8px" }}>Acompanhamento do mentor</h3>
-            <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={3} maxLength={4000}
+            <Campo rotulo="Nova anotação"><textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={3} maxLength={4000}
               placeholder="Ex.: combinamos reforçar Uroginecologia esta semana e fazer 30 questões por dia."
-              style={{ width: "100%", padding: ".6rem", border: "1px solid var(--line)", borderRadius: 8, fontFamily: "inherit", boxSizing: "border-box" }} />
+              style={{ width: "100%", padding: ".6rem", border: "1px solid var(--line)", borderRadius: 8, fontFamily: "inherit", boxSizing: "border-box" }} /></Campo>
             <button onClick={salvarNota} disabled={salvandoNota || !nota.trim()}
               style={{ marginTop: 8, padding: ".45rem .9rem", borderRadius: 8, border: "none", background: "var(--brand)", color: "#fff", fontWeight: 700, cursor: "pointer", opacity: salvandoNota || !nota.trim() ? 0.6 : 1 }}>
               {salvandoNota ? "Salvando…" : "Salvar anotação"}

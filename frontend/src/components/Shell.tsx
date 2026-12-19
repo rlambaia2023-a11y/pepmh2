@@ -2,8 +2,9 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Rodape, { SLOGAN } from './Rodape';
+import { CONTATO, SLOGAN, VERSAO } from './Rodape';
 import { ehClinico, ehRotaClinica } from '@/lib/perfis';
+import { limparDados } from '@/lib/dados';
 
 const NAV_BASE = [
   { href: '/', label: 'Início', icon: 'home', exact: true },
@@ -75,6 +76,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }
 
   function logout() {
+    limparDados();
     localStorage.removeItem('mt_token');
     localStorage.removeItem('mt_user');
     document.cookie = 'mt_auth2=; path=/; max-age=0; SameSite=Strict';
@@ -105,25 +107,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <Link href="/" className="logo">
           <span className="mark">GO</span>
           <span className="logo-txt">
-            APROVA_TEGO
+            TEGO AprovaIA
             <small>{SLOGAN}</small>
           </span>
         </Link>
         <span className="sp" />
         {user && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '.25rem' }}>
-            <span className="small hide-m" style={{ opacity: .8, fontWeight: 600 }}>
-              {user.nome.split(' ')[0]}
-            </span>
-            <button
-              onClick={logout}
-              title="Sair"
-              className="iconbtn"
-              aria-label="Sair"
-            >
-              <Icon name="logout" />
-            </button>
-          </div>
+          <span className="small hide-m" style={{ opacity: .9, fontWeight: 600 }}>
+            {user.nome.split(' ')[0]}
+          </span>
         )}
       </header>
 
@@ -148,6 +140,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={isActive(item.href, item.exact) ? 'active' : ''}
+              aria-current={isActive(item.href, item.exact) ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
             >
               <Icon name={item.icon} />
@@ -162,26 +155,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <span>Entrar</span>
             </Link>
           ) : (
-            <button
-              onClick={() => { setMenuOpen(false); logout(); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: '.5rem',
-                width: '100%', background: 'none', border: 'none', cursor: 'pointer',
-                padding: '10px 12px', color: 'var(--muted, #888)', fontSize: '.85rem',
-                textAlign: 'left', borderRadius: '8px',
-              }}
-            >
+            <button className="sair" onClick={() => { setMenuOpen(false); logout(); }}>
               <Icon name="logout" />
               <span>Sair</span>
             </button>
           )}
 
           <div className="sep" />
-          <div style={{ padding: '8px 12px 16px', fontSize: '.65rem', color: 'var(--muted, #888)', lineHeight: 1.7 }}>
-            Ideia e Criação: HarrisonCosta@2026<br />
-            Estamos em evolução: críticas e dúvidas:<br />
-            <a href="mailto:mh.cuidarsaude@gmail.com" style={{ color: 'inherit', textDecoration: 'underline' }}>mh.cuidarsaude@gmail.com</a><br />
-            Colaboração: Dra. Mayara Miranda / Dra. Mila Herrera
+          <div className="side-pe">
+            Dúvidas e sugestões: <a href={`mailto:${CONTATO}`}>{CONTATO}</a><br />
+            versão {VERSAO}
           </div>
         </nav>
 
@@ -197,9 +180,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <Link href="/" className="btn primary sm" style={{ marginTop: '1rem', display: 'inline-block' }}>Voltar ao início</Link>
             </div>
           ) : children}
-          <Rodape style={{
-            marginTop: '2rem', padding: '1rem 0 1.5rem', borderTop: '1px solid var(--border, #e8e8ee)',
-          }} />
         </main>
       </div>
     </div>

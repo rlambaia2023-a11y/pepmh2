@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { apiGet } from "@/lib/tego-api";
+import { useEffect, useState } from "react";
+import { useDados } from "@/lib/dados";
 import type { Historico } from "@/lib/historico-types";
 import { TegoSimulador } from "@/components/tego/TegoSimulador";
 import { TegoCasoClinico } from "@/components/tego/TegoCasoClinico";
@@ -96,7 +96,6 @@ const TABS: { id: Tab; label: string; emoji: string; svg: React.ReactNode }[] = 
 
 export default function TegoPage() {
   const [tab, setTab] = useState<Tab>("dashboard");
-  const [hist, setHist] = useState<Historico | null>(null);
   const [modoSimulado, setModoSimulado] = useState<"avulsa" | "completo">("avulsa");
   const [qtdSimulado, setQtdSimulado] = useState<number>(120);
   const router = useRouter();
@@ -110,16 +109,13 @@ export default function TegoPage() {
     else if (destino === "estudo") setTab("resumos");
     window.scrollTo({ top: 0 });
   }
-  const [erroHist, setErroHist] = useState("");
-
   // Dados reais do aluno (antes o painel mostrava números fixos)
-  const carregarHist = useCallback(() => {
-    apiGet<Historico>("/api/historico/me")
-      .then((h) => { setHist(h); setErroHist(""); })
-      .catch((e) => setErroHist(e instanceof Error ? e.message : "Erro ao carregar o desempenho."));
-  }, []);
-  useEffect(() => { carregarHist(); }, [carregarHist]);
-  useEffect(() => { if (tab === "dashboard") carregarHist(); }, [tab, carregarHist]);
+  const { dados: hist, erro: erroHist, recarregar: carregarHist } = useDados<Historico>("/api/historico/me");
+  const [voltou, setVoltou] = useState(false);       // a primeira busca é do useDados; aqui só a volta ao painel
+  useEffect(() => {
+    if (tab !== "dashboard") setVoltou(true);
+    else if (voltou) { setVoltou(false); carregarHist(); }
+  }, [tab, voltou, carregarHist]);
 
   return (
     <div className="min-h-screen bg-slate-900 text-white flex flex-col">
@@ -215,7 +211,7 @@ export default function TegoPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-w-0"
+              className="relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-w-0"
               aria-label={t.label}
             >
               <span

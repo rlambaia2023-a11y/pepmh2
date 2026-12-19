@@ -8,6 +8,10 @@ export class TegoApiError extends Error {
   }
 }
 
+// Avisa quem guarda dados (lib/dados.ts) que algo mudou no servidor
+let gravou: () => void = () => {};
+export const aoGravar = (f: () => void) => { gravou = f; };
+
 async function apiCall<T>(method: string, url: string, body?: unknown): Promise<T> {
   const token = typeof window !== "undefined" ? localStorage.getItem("mt_token") : null;
   const res = await fetch(url, {
@@ -18,7 +22,7 @@ async function apiCall<T>(method: string, url: string, body?: unknown): Promise<
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
-  });
+  }).finally(() => { if (method !== "GET") gravou(); });
 
   let data: Record<string, unknown> = {};
   try {

@@ -34,11 +34,11 @@ export default function AppleIcon() {
             color: "rgba(255,255,255,0.7)",
             fontSize: 18,
             fontWeight: 700,
-            letterSpacing: "2px",
+            letterSpacing: "0px",
             fontFamily: "sans-serif",
           }}
         >
-          APROVA
+          AprovaIA
         </div>
       </div>
     ),

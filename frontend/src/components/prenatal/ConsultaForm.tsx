@@ -1,5 +1,6 @@
 "use client";
 
+import { Campo } from "@/components/Campo";
 import { useEffect, useState } from "react";
 import { PacienteBusca } from "@/components/pacientes/PacienteBusca";
 import type { PacienteEscolhida } from "@/lib/pacientes";
@@ -70,19 +71,19 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
       {/* IG */}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs text-slate-500 mb-1">IG — Semanas</label>
-          <input type="number" value={semanas} onChange={(e) => setSemanas(e.target.value)} className={inputCls} placeholder="28" />
+          <label htmlFor="pn-sem" className="block text-xs text-slate-500 mb-1">IG (semanas)</label>
+          <input id="pn-sem" type="number" value={semanas} onChange={(e) => setSemanas(e.target.value)} className={inputCls} placeholder="28" />
         </div>
         <div>
-          <label className="block text-xs text-slate-500 mb-1">IG — Dias</label>
-          <input type="number" value={dias} onChange={(e) => setDias(e.target.value)} className={inputCls} placeholder="3" />
+          <label htmlFor="pn-dias" className="block text-xs text-slate-500 mb-1">IG (dias)</label>
+          <input id="pn-dias" type="number" value={dias} onChange={(e) => setDias(e.target.value)} className={inputCls} placeholder="3" />
         </div>
       </div>
 
       {/* Texto livre */}
       <div>
-        <label className="block text-xs text-slate-500 mb-1">Relato da consulta</label>
-        <textarea
+        <label htmlFor="pn-relato" className="block text-xs text-slate-500 mb-1">Relato da consulta</label>
+        <textarea id="pn-relato"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           rows={5}
@@ -97,31 +98,31 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
           ▼ Sinais vitais e exame físico
         </summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <input placeholder="PA sistólica" value={vitais.paSistolica}
-            onChange={(e) => setVitais({...vitais, paSistolica: e.target.value})} className={inputCls} />
-          <input placeholder="PA diastólica" value={vitais.paDiastolica}
-            onChange={(e) => setVitais({...vitais, paDiastolica: e.target.value})} className={inputCls} />
-          <input placeholder="BCF (bpm)" value={vitais.bcf}
-            onChange={(e) => setVitais({...vitais, bcf: e.target.value})} className={inputCls} />
-          <input placeholder="AU (cm)" value={vitais.au}
-            onChange={(e) => setVitais({...vitais, au: e.target.value})} className={inputCls} />
-          <input placeholder="Peso atual (kg)" value={vitais.pesoAtual}
-            onChange={(e) => setVitais({...vitais, pesoAtual: e.target.value})} className={inputCls} />
-          <input placeholder="Peso anterior (kg)" value={vitais.pesoAnterior}
-            onChange={(e) => setVitais({...vitais, pesoAnterior: e.target.value})} className={inputCls} />
-          <select value={vitais.movimentacao}
+          <Campo rotulo="PA sistólica"><input value={vitais.paSistolica}
+            onChange={(e) => setVitais({...vitais, paSistolica: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="PA diastólica"><input value={vitais.paDiastolica}
+            onChange={(e) => setVitais({...vitais, paDiastolica: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="BCF (bpm)"><input value={vitais.bcf}
+            onChange={(e) => setVitais({...vitais, bcf: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="AU (cm)"><input value={vitais.au}
+            onChange={(e) => setVitais({...vitais, au: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Peso atual (kg)"><input value={vitais.pesoAtual}
+            onChange={(e) => setVitais({...vitais, pesoAtual: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Peso anterior (kg)"><input value={vitais.pesoAnterior}
+            onChange={(e) => setVitais({...vitais, pesoAnterior: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Movimentação fetal"><select value={vitais.movimentacao}
             onChange={(e) => setVitais({...vitais, movimentacao: e.target.value})} className={inputCls}>
-            <option value="presente">Movimentação: presente</option>
-            <option value="diminuida">Movimentação: diminuída</option>
-            <option value="ausente">Movimentação: ausente</option>
-          </select>
-          <select value={vitais.edema}
+            <option value="presente">presente</option>
+            <option value="diminuida">diminuída</option>
+            <option value="ausente">ausente</option>
+          </select></Campo>
+          <Campo rotulo="Edema"><select value={vitais.edema}
             onChange={(e) => setVitais({...vitais, edema: e.target.value})} className={inputCls}>
-            <option value="ausente">Edema: ausente</option>
-            <option value="+/4+">Edema: +/4+</option>
-            <option value="++/4+">Edema: ++/4+</option>
-            <option value="+++/4+">Edema: +++/4+</option>
-          </select>
+            <option value="ausente">ausente</option>
+            <option value="+/4+">+/4+</option>
+            <option value="++/4+">++/4+</option>
+            <option value="+++/4+">+++/4+</option>
+          </select></Campo>
         </div>
       </details>
 
@@ -131,20 +132,20 @@ export function ConsultaForm({ onSubmit, loading, igSemanas, igDias }: Props) {
           ▼ Resultados laboratoriais e USG
         </summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <input placeholder="Hb (g/dL)" value={lab.hb}
-            onChange={(e) => setLab({...lab, hb: e.target.value})} className={inputCls} />
-          <input placeholder="Glicemia jejum" value={lab.glicemia}
-            onChange={(e) => setLab({...lab, glicemia: e.target.value})} className={inputCls} />
-          <input placeholder="TTGO 2h" value={lab.ttgo2h}
-            onChange={(e) => setLab({...lab, ttgo2h: e.target.value})} className={inputCls} />
-          <input placeholder="TSH (mU/L)" value={lab.tsh}
-            onChange={(e) => setLab({...lab, tsh: e.target.value})} className={inputCls} />
-          <input placeholder="Proteinúria 24h (mg)" value={lab.proteinuria}
-            onChange={(e) => setLab({...lab, proteinuria: e.target.value})} className={inputCls} />
-          <input placeholder="ILA (cm)" value={lab.ila}
-            onChange={(e) => setLab({...lab, ila: e.target.value})} className={inputCls} />
-          <input placeholder="Colo uterino (mm)" value={lab.colo}
-            onChange={(e) => setLab({...lab, colo: e.target.value})} className={inputCls} />
+          <Campo rotulo="Hb (g/dL)"><input value={lab.hb}
+            onChange={(e) => setLab({...lab, hb: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Glicemia jejum"><input value={lab.glicemia}
+            onChange={(e) => setLab({...lab, glicemia: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="TTGO 2h"><input value={lab.ttgo2h}
+            onChange={(e) => setLab({...lab, ttgo2h: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="TSH (mU/L)"><input value={lab.tsh}
+            onChange={(e) => setLab({...lab, tsh: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Proteinúria 24h (mg)"><input value={lab.proteinuria}
+            onChange={(e) => setLab({...lab, proteinuria: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="ILA (cm)"><input value={lab.ila}
+            onChange={(e) => setLab({...lab, ila: e.target.value})} className={inputCls} /></Campo>
+          <Campo rotulo="Colo uterino (mm)"><input value={lab.colo}
+            onChange={(e) => setLab({...lab, colo: e.target.value})} className={inputCls} /></Campo>
         </div>
       </details>
 

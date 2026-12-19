@@ -6,6 +6,7 @@ import { IgCard } from "@/components/prenatal/IgCard";
 import { ConsultaForm } from "@/components/prenatal/ConsultaForm";
 import { AlertasPanel } from "@/components/prenatal/AlertasPanel";
 import { SoapViewer } from "@/components/SoapViewer";
+import { PrimeiraPaciente } from "@/components/pacientes/PrimeiraPaciente";
 import { ExamesPaciente } from "@/components/prenatal/ExamesPaciente";
 import { CalculadorasPanel } from "@/components/prenatal/CalculadorasPanel";
 
@@ -53,11 +54,13 @@ export default function PreNatalPage() {
           <span className="text-3xl">🤰</span>
           <div>
             <h1 className="text-2xl font-bold text-pink-800">Pré-natal</h1>
-            <p className="text-pink-500 text-sm">APROVA_TEGO — Use seu tempo a seu favor</p>
+            <p className="text-pink-500 text-sm">TEGO AprovaIA — Use seu tempo a seu favor</p>
           </div>
         </div>
 
         {erro && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{erro}</div>}
+
+        <PrimeiraPaciente texto="Com a ficha, a consulta e os exames do pré-natal ficam ligados à paciente." />
 
         {/* IG Card topo */}
         <IgCard onCalc={calcularIg} igData={igData} />

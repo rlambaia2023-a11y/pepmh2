@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 // Perfis do sistema. A trava de verdade fica no servidor (require_clinico); aqui é só o que a tela mostra.
 
 export const ROLES_CLINICOS = ["admin", "professor"];
@@ -9,6 +11,14 @@ export const ehClinico = (role?: string | null) => !!role && ROLES_CLINICOS.incl
 
 export const ehRotaClinica = (path: string) =>
   !path.startsWith("/teleconsulta/sala") && ROTAS_CLINICAS.some((r) => path === r || path.startsWith(r + "/"));
+
+const assinar = (f: () => void) => {
+  window.addEventListener("mt-user", f);
+  return () => window.removeEventListener("mt-user", f);
+};
+
+/** Perfil de quem está logado. null só até o navegador assumir a página na primeira abertura. */
+export const usePerfil = () => useSyncExternalStore(assinar, () => perfilLocal() ?? "aluno", () => null);
 
 export function perfilLocal(): string | null {
   try {

@@ -35,11 +35,11 @@ export default function Icon() {
             color: "rgba(255,255,255,0.75)",
             fontSize: 54,
             fontWeight: 700,
-            letterSpacing: "6px",
+            letterSpacing: "1px",
             fontFamily: "sans-serif",
           }}
         >
-          APROVA
+          AprovaIA
         </div>
       </div>
     ),

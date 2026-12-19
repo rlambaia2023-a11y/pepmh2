@@ -2,9 +2,9 @@
 
 import { dataHoraBR, emBrasilia, hojeISO, horaBR, paraInstante, somaDias } from "@/lib/datas";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { apiGet } from "@/lib/tego-api";
-import { ehClinico, perfilLocal } from "@/lib/perfis";
+import { Esqueleto } from "@/components/Esqueleto";
+import { useDados } from "@/lib/dados";
+import { ehClinico, usePerfil } from "@/lib/perfis";
 
 type Consulta = { id: string; paciente: string; tipo: string; data_hora: string; status: string; motivo?: string };
 type Painel = { ia_ativa: boolean; ia_provedores: string[]; tego_questoes: number | null; prenatal_ativos: number | null };
@@ -31,35 +31,28 @@ function Linha({ c, comDia }: { c: Consulta; comDia?: boolean }) {
 }
 
 export default function InicioPainel() {
-  const [consultas, setConsultas] = useState<Consulta[] | null>(null);
-  const [painel, setPainel] = useState<Painel | null>(null);
-  const [erro, setErro] = useState("");
-  const [clinico, setClinico] = useState(false);
+  const perfil = usePerfil();
+  const clinico = ehClinico(perfil);               // aluno e mentor não têm agenda clínica
+  const hoje = hojeISO();
+  const { dados: painel, carregando: esperaPainel } = useDados<Painel>(perfil ? "/api/ia/painel" : null);
+  const { dados: agenda, erro, carregando: esperaAgenda } = useDados<{ consultas: Consulta[] }>(
+    clinico ? `/api/agenda/minha-agenda?inicio=${paraInstante(hoje, "00:00")}&fim=${paraInstante(somaDias(hoje, 8), "00:00")}` : null);
 
-  useEffect(() => {
-    apiGet<Painel>("/api/ia/painel").then(setPainel).catch(() => setPainel(null));
-    if (!ehClinico(perfilLocal())) return;       // aluno e mentor não têm agenda clínica
-    setClinico(true);
-    const hoje = hojeISO();
-    const q = `?inicio=${paraInstante(hoje, "00:00")}&fim=${paraInstante(somaDias(hoje, 8), "00:00")}`;
-    apiGet<{ consultas: Consulta[] }>(`/api/agenda/minha-agenda${q}`)
-      .then(r => setConsultas((r.consultas || []).filter(c => !CANCELADAS.has(c.status))))
-      .catch(e => { setConsultas([]); setErro(e?.message || "Não foi possível carregar a agenda."); });
-  }, []);
+  // Os cartões aparecem juntos, quando tudo chegou
+  if (!perfil || esperaPainel || (clinico && esperaAgenda)) return <Esqueleto cartoes={clinico ? 4 : 2} linhas={clinico ? 4 : 0} />;
 
   const agora = Date.now();
-  const hoje = hojeISO();
-  const deHoje = (consultas || []).filter(c => emBrasilia(c.data_hora).dia <= hoje);
+  const consultas = (agenda?.consultas ?? []).filter(c => !CANCELADAS.has(c.status));
+  const deHoje = consultas.filter(c => emBrasilia(c.data_hora).dia <= hoje);
   const proximo = deHoje.find(c => new Date(c.data_hora).getTime() >= agora - 30 * 60 * 1000 && c.status !== "realizada");
-  const proximos7 = (consultas || []).filter(c => emBrasilia(c.data_hora).dia > hoje);
+  const proximos7 = consultas.filter(c => emBrasilia(c.data_hora).dia > hoje);
   const confirmadas = deHoje.filter(c => c.status === "confirmada").length;
-  const carregando = consultas === null;
 
   if (!clinico) {
     return (
       <div className="kpi-grid">
         <KpiCard label="TEGO questões" value={painel?.tego_questoes ?? "—"} sub="no banco + geradas pela IA" color="warn" />
-        <KpiCard label="IA" value={painel ? (painel.ia_ativa ? "Ativa" : "Sem chave") : "…"} sub={painel?.ia_provedores?.join(" · ")} color="ok" />
+        <KpiCard label="IA" value={painel ? (painel.ia_ativa ? "Ativa" : "Sem chave") : "—"} sub={painel?.ia_provedores?.join(" · ")} color="ok" />
       </div>
     );
   }
@@ -84,7 +77,7 @@ export default function InicioPainel() {
                 <path d="M6 54c0-13.255 10.745-24 24-24s24 10.745 24 24" stroke="var(--brand-100)" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
               <p className="muted small" style={{ margin: "10px 0 14px" }}>
-                {carregando ? "Carregando agenda…" : "Nenhum próximo paciente para hoje."}
+                Nenhum próximo paciente para hoje.
               </p>
               <Link href="/agenda" className="btn primary sm">Agendar</Link>
             </div>
@@ -92,10 +85,10 @@ export default function InicioPainel() {
         </div>
 
         <div className="kpi-grid">
-          <KpiCard label="Consultas hoje" value={carregando ? "…" : deHoje.length} sub={`${confirmadas} confirmada${confirmadas === 1 ? "" : "s"}`} />
+          <KpiCard label="Consultas hoje" value={erro ? "—" : deHoje.length} sub={`${confirmadas} confirmada${confirmadas === 1 ? "" : "s"}`} />
           <KpiCard
             label="IA clínica"
-            value={painel ? <span style={{ color: painel.ia_ativa ? "var(--ok)" : "var(--warn, #b45309)" }}>{painel.ia_ativa ? "Ativa" : "Sem chave"}</span> : "…"}
+            value={painel ? <span style={{ color: painel.ia_ativa ? "var(--ok)" : "var(--warn, #b45309)" }}>{painel.ia_ativa ? "Ativa" : "Sem chave"}</span> : "—"}
             sub={painel?.ia_provedores?.length ? painel.ia_provedores.join(" · ") : "verifique as chaves no servidor"}
             color="ok"
           />
@@ -108,11 +101,11 @@ export default function InicioPainel() {
         <div className="card">
           <div className="section-title">Agenda de hoje<Link href="/agenda">Ver agenda</Link></div>
           {erro && <div className="tiny" style={{ color: "var(--danger, #b91c1c)" }}>{erro}</div>}
-          {deHoje.length ? deHoje.map(c => <Linha key={c.id} c={c} />) : <div className="dash-empty-msg">{carregando ? "Carregando…" : "Agenda livre hoje."}</div>}
+          {deHoje.length ? deHoje.map(c => <Linha key={c.id} c={c} />) : <div className="dash-empty-msg">{erro ? "Não foi possível carregar." : "Agenda livre hoje."}</div>}
         </div>
         <div className="card">
           <div className="section-title">Próximos 7 dias</div>
-          {proximos7.length ? proximos7.slice(0, 8).map(c => <Linha key={c.id} c={c} comDia />) : <div className="dash-empty-msg">{carregando ? "Carregando…" : "Nenhuma consulta nos próximos 7 dias."}</div>}
+          {proximos7.length ? proximos7.slice(0, 8).map(c => <Linha key={c.id} c={c} comDia />) : <div className="dash-empty-msg">{erro ? "Não foi possível carregar." : "Nenhuma consulta nos próximos 7 dias."}</div>}
         </div>
       </div>
     </>

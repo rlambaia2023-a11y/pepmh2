@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import BackupPainel from '@/components/BackupPainel';
 import BotaoBackupCompleto from '@/components/BotaoBackupCompleto';
 import { ConfirmarModal, type Confirmacao } from '@/components/ConfirmarModal';
+import { Campo } from '@/components/Campo';
+import { Esqueleto } from '@/components/Esqueleto';
+import { limparDados } from '@/lib/dados';
 import { Paginacao } from '@/components/Paginacao';
 import { guardarToken } from '@/lib/sessao';
 import { buscarPessoas, paginar, statusConta } from '@/lib/listas';
@@ -87,6 +90,7 @@ export default function AdminPage() {
 
   async function carregar() {
     setLoading(true); setErro('');
+    limparDados();      // mudou usuário: as outras telas (alunos, turmas) buscam de novo
     try {
       const res = await fetch('/api/admin/usuarios', { headers: h() });
       const data = await res.json();
@@ -278,7 +282,7 @@ export default function AdminPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '.75rem' }}>
         <div>
           <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1a1a2e', margin: '0 0 .2rem' }}>
-            ⚙️ Painel Admin — APROVA_TEGO
+            ⚙️ Painel Admin — TEGO AprovaIA
           </h1>
           <p style={{ fontSize: '.82rem', color: '#888', margin: 0 }}>
             Gestão de alunos, profissionais e mentores
@@ -381,7 +385,7 @@ export default function AdminPage() {
         <>
           {erro && <div style={{ color: '#c0392b', marginBottom: '1rem' }}>{erro}</div>}
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '3rem', color: '#888' }}>Carregando usuários...</div>
+            <Esqueleto cartoes={4} linhas={6} />
           ) : (
             <>
               {/* Stats */}
@@ -443,22 +447,22 @@ export default function AdminPage() {
               </div>
 
               {/* Busca e filtros */}
-              <div className="row" style={{ marginBottom: '.75rem' }}>
-                <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome ou e-mail"
-                  aria-label="Buscar usuário por nome ou e-mail" style={{ ...filtro, flex: 1, minWidth: 200 }} />
-                <select value={filtroPerfil} onChange={e => setFiltroPerfil(e.target.value)} aria-label="Filtrar por perfil" style={filtro}>
+              <div className="row" style={{ marginBottom: '.75rem', alignItems: 'flex-end' }}>
+                <Campo rotulo="Buscar usuário" style={{ flex: '1 1 200px' }}><input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Nome ou e-mail"
+                  style={{ ...filtro, width: '100%' }} /></Campo>
+                <Campo rotulo="Perfil"><select value={filtroPerfil} onChange={e => setFiltroPerfil(e.target.value)} style={filtro}>
                   <option value="">Todos os perfis</option>
                   <option value="admin">Admin</option>
                   <option value="professor">Profissional</option>
                   <option value="mentor">Mentor</option>
                   <option value="aluno">Aluno</option>
-                </select>
-                <select value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)} aria-label="Filtrar por status" style={filtro}>
+                </select></Campo>
+                <Campo rotulo="Status"><select value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)} style={filtro}>
                   <option value="">Todos os status</option>
                   <option value="ativo">Ativos</option>
                   <option value="pendente">Pendentes</option>
                   <option value="inativo">Desativados</option>
-                </select>
+                </select></Campo>
               </div>
               {filtrados.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: '#666' }}>Nenhum usuário encontrado com esses filtros.</div>}
 
@@ -620,11 +624,10 @@ export default function AdminPage() {
             <p style={{ fontSize: '.8rem', color: '#888', margin: '0 0 1rem' }}>
               É o e-mail usado para entrar no sistema. A senha não muda.
             </p>
-            <input
+            <Campo rotulo="Novo e-mail"><input
               type="email" required autoFocus value={novoEmail} onChange={e => setNovoEmail(e.target.value)}
-              aria-label="Novo e-mail"
               style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none', marginBottom: '1rem' }}
-            />
+            /></Campo>
             {modalErro && <div role="alert" style={{ fontSize: '.8rem', color: '#c0392b', marginBottom: '1rem' }}>{modalErro}</div>}
             <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => setEmailModal(null)} style={{ padding: '.5rem 1rem', borderRadius: '.5rem', border: '1px solid #e0e0e8', background: '#f9f9f9', cursor: 'pointer', fontWeight: 600 }}>
@@ -684,11 +687,11 @@ export default function AdminPage() {
             <p style={{ fontSize: '.8rem', color: '#888', margin: '0 0 1rem' }}>
               As sessões abertas dessa conta serão encerradas. Peça para a pessoa trocar a senha em Meus dados.
             </p>
-            <input
+            <Campo rotulo="Nova senha"><input
               type="password" value={novaSenha} onChange={e => setNovaSenha(e.target.value)}
-              placeholder="Nova senha..."
+              placeholder="Mínimo 6 caracteres"
               style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none', marginBottom: '1rem' }}
-            />
+            /></Campo>
             <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end' }}>
               <button onClick={() => setSenhaModal(null)} style={{ padding: '.5rem 1rem', borderRadius: '.5rem', border: '1px solid #e0e0e8', background: '#f9f9f9', cursor: 'pointer', fontWeight: 600 }}>
                 Cancelar

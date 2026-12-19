@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Esqueleto } from "@/components/Esqueleto";
 import type { Historico } from "@/lib/historico-types";
 
 const SIGLAS: Record<number, string> = {
@@ -35,7 +36,7 @@ export function TegoDashboard({ hist, erro }: { hist: Historico | null; erro?: s
     return <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl p-4">{erro}</div>;
   }
   if (!hist) {
-    return <div className="text-slate-400 text-sm">Carregando seu desempenho…</div>;
+    return <Esqueleto escuro cartoes={4} linhas={6} />;
   }
   const AREAS = hist.por_area.map((a) => ({
     id: a.area_id, nome: a.nome, sigla: SIGLAS[a.area_id] ?? "—", taxa: a.taxa, total: a.total,

@@ -1,27 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { AgendaCalendario, type Consulta } from "@/components/agenda/AgendaCalendario";
 import { dataBR, diaSemana, emBrasilia, hojeISO, horaBR } from "@/lib/datas";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
+import { Esqueleto } from "@/components/Esqueleto";
+import { PrimeiraPaciente } from "@/components/pacientes/PrimeiraPaciente";
+import { useDados } from "@/lib/dados";
+import { apiDelete, apiPatch, apiPost } from "@/lib/tego-api";
 
 export default function AgendaPage() {
   // Consultas reais do médico logado (antes eram exemplos fixos no código)
-  const [consultas, setConsultas] = useState<Consulta[]>([]);
+  const { dados, erro, carregando, recarregar: carregar } = useDados<{ consultas: Consulta[] }>("/api/agenda/minha-agenda");
+  const consultas = dados?.consultas ?? [];
   const [consultaDia, setConsultaDia] = useState<Consulta | null>(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState("");
-
-  const carregar = useCallback(async () => {
-    setErro("");
-    try {
-      const r = await apiGet<{ consultas: Consulta[] }>("/api/agenda/minha-agenda");
-      setConsultas(r.consultas ?? []);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao carregar a agenda.");
-    } finally { setCarregando(false); }
-  }, []);
-  useEffect(() => { carregar(); }, [carregar]);
 
   async function salvar(dados: Partial<Consulta> & { confirmar?: boolean }, existente: Consulta | null) {
     if (existente) await apiPatch(`/api/agenda/consulta/${existente.id}`, dados);
@@ -45,7 +37,7 @@ export default function AgendaPage() {
       {/* Navbar */}
       <nav className="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <a href="/" className="text-slate-400 hover:text-white text-sm">← APROVA_TEGO</a>
+          <Link href="/" className="text-slate-300 hover:text-white text-sm">← Início</Link>
           <span className="text-slate-600">|</span>
           <h1 className="text-white font-semibold">📅 Agenda GO</h1>
         </div>
@@ -56,7 +48,8 @@ export default function AgendaPage() {
 
       <div className="p-5 space-y-5">
         {erro && <div className="bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-lg px-3 py-2">{erro}</div>}
-        {carregando && <div className="text-slate-400 text-sm">Carregando agenda…</div>}
+        <PrimeiraPaciente texto="Cadastre a primeira ficha e depois clique num horário do calendário para agendar." />
+        {carregando ? <Esqueleto escuro cartoes={4} linhas={7} /> : (<>
         {/* KPIs do dia */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
@@ -143,6 +136,7 @@ export default function AgendaPage() {
             )}
           </div>
         </div>
+        </>)}
       </div>
     </div>
   );

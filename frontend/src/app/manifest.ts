@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "APROVA_TEGO — Use seu tempo a seu favor",
-    short_name: "APROVA_TEGO",
+    name: "TEGO AprovaIA — Use seu tempo a seu favor",
+    short_name: "TEGO AprovaIA",
     description: "Use seu tempo a seu favor. Preparação para o TEGO em Ginecologia e Obstetrícia",
     start_url: "/",
     display: "standalone",

@@ -1,7 +1,7 @@
-# pepmh2 (APROVA_TEGO) — instruções para o Claude Code
+# pepmh2 (TEGO AprovaIA) — instruções para o Claude Code
 
 Sistema de preparação para o TEGO (ginecologia e obstetrícia), com mentoria e módulos clínicos. Dono: Harrison Costa.
-Nome na tela hoje: **APROVA_TEGO**. Nome escolhido para o produto: **TEGO AprovaIA** (troca prevista na sessão (d) da Fase 1).
+Nome do produto: **TEGO AprovaIA** (antes APROVA_TEGO e MENTORIA_TEGO). Domínio, projetos na Vercel/Railway e tabelas seguem com os nomes antigos.
 Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 
 ## Regras permanentes
@@ -32,7 +32,7 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 | E-mail | Brevo |
 
 - Push na `main` publica sozinho: a Vercel em todo push (até só de `CLAUDE.md`); a Railway só quando algo em `backend/` muda (nos outros casos o deploy aparece como SKIPPED).
-- Versão no ar: `GET /api/versao` ou o rodapé. Em 19/12/2026: `79314d3`. Saúde do backend: `/health`.
+- Versão no ar: `GET /api/versao` ou o pé do menu. Saúde do backend: `/health`.
 - O projeto Railway chamado `backend` é outro, sem código ligado. Não é este.
 - Migrações: `backend/app/migrate.py` roda os SQL de `backend/app/models/` a cada subida. Arquivo novo entra em `SQL_FILES` e precisa ser idempotente. **Erro de migração só vira aviso no log e o sistema sobe assim mesmo**: confira o log depois de publicar.
 - Backup do banco inteiro todo dia às 3h, por e-mail (e no Google Drive, se conectado).
@@ -63,6 +63,10 @@ As telas chamam `/api/...` no Next, que repassa ao backend por `frontend/src/lib
 **Datas:** na tela, sempre dd/mm/aaaa, 24h e horário de Brasília; na API e no banco, sempre ISO. Tela usa `lib/datas.ts` e `components/CampoData.tsx` (`CampoData`, `CampoHora`), nunca `<input type="date">` nem `toLocaleString`; backend usa `services/datas.py` (`hoje_br`), nunca `date.today()`. `npm test` em `frontend/` confere.
 **Agenda:** horário no passado ou ocupado (agenda ou teleconsulta da mesma profissional) responde 409 com o aviso; `confirmar: true` grava mesmo assim.
 
+**Carregar dados na tela:** `useDados(url)` de `lib/dados.ts`, não `useEffect` + `apiGet`. Reaproveita por 30 s ao trocar de tela, só na memória da aba e só para o login atual; qualquer gravação por `apiPost`/`apiPatch`/`apiDelete` esvazia tudo. Gravação com `fetch` direto não esvazia: use as funções de `lib/tego-api.ts`.
+**Espera e formulário:** enquanto carrega, `components/Esqueleto.tsx`, nunca "Carregando...". Todo campo tem rótulo visível (`components/Campo.tsx` ou `<label>`); o placeholder é só exemplo. Agenda e Pré-natal sem paciente mostram `components/pacientes/PrimeiraPaciente.tsx`.
+**Menu:** "Sair", contato e versão ficam só no menu (`components/Shell.tsx`); créditos completos em Meus dados. Fundo rosa é só da tela atual: passar o mouse muda a cor do texto, não o fundo.
+
 **Login:** e-mail e senha (bcrypt), JWT de 24 h, bloqueio de 15 min após 8 erros. Cadastro público: código por e-mail (15 min) → pendente → aprovação no Admin. O perfil é relido do banco a cada chamada. O token leva uma marca da senha (`sv`): trocar a senha, pela pessoa ou pelo Admin, encerra as sessões abertas; criar token só por `token_de`.
 **Perfis no banco:** `admin`, `professor`, `mentor`, `aluno`. Na tela, `professor` aparece como **Profissional**.
 **Face ID:** ativa e desativa em Meus dados (também é oferecido após o login com senha); vale apenas no endereço em que foi ativado. Código da tela em `lib/biometria.ts`. Não mude `WEBAUTHN_RP_ID`.
@@ -79,11 +83,23 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 3. Excluir um usuário apaga em cascata as fichas de paciente e os prontuários dele.
 4. O backup diário por e-mail leva o banco inteiro: decidir como proteger antes de ter paciente real.
 
-## Plano da Fase 1 (uma sessão por item, nesta ordem)
+## Fase 1: concluída em 19/12/2026
 
 - **(a) Cadastro de paciente, bloqueio clínico e IA só com Gemini.** Feita. Falta remover `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` da Railway (o código não usa mais).
 - **(b) Datas pt-BR + Exames do Pré-natal.** Feita. Exame exige ficha de paciente; `gestacoes_usuario` segue sem uso.
 - **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Trocar a senha encerra as outras sessões. Ficaram de fora: registro das ações do admin e impedir exclusão de usuário com prontuário.
-- **(d) Menu, carregamento e nome TEGO AprovaIA.** Menu por perfil, estados de carregamento, troca do nome nas telas, e-mails e app instalado.
+- **(d) Menu, carregamento e nome TEGO AprovaIA.** Feita: destaque único no menu, um só "Sair", rodapé enxuto, esqueleto, reaproveitamento de dados, rótulos visíveis, estados vazios com cadastro da primeira paciente, nome novo nas telas, e-mails, backup e app instalado.
+
+Pendências conhecidas: no celular, o botão "+ Agendar" da Agenda sai cortado e as sessões da Teleconsulta ficam apertadas; criar teleconsulta não avisa horário passado ou ocupado.
+
+## Fase 2 (não iniciada; uma sessão por item, ordem a definir com o Harrison)
+
+- Linha do tempo do aluno.
+- Cartão da gestante.
+- Prescrição e atestado em PDF.
+- Lembretes por WhatsApp.
+- Teleconsulta ligada à agenda.
+- Registro de auditoria (cobre o problema conhecido 2).
+- TEGO: repetição espaçada nos flashcards e caderno de erros.
 
 Decidido pelo Harrison em 19/12/2026: mentor não acessa o clínico; "Profissional" é o `professor` de hoje; aluno mantém o relato clínico de estudo (`api/relato.py`). O relato só tem API, sem tela: quando houver, avisar para não usar dado de paciente real.

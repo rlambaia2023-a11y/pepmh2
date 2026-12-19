@@ -1,5 +1,6 @@
 "use client";
 
+import { Campo } from "@/components/Campo";
 import { useEffect, useState } from "react";
 import { tegoGet, tegoPost } from "@/lib/tego-api";
 
@@ -86,14 +87,14 @@ export function TegoFlashcards() {
           <h2 className="font-semibold text-white text-lg">🃏 Flashcards — SM-2</h2>
           <p className="text-slate-400 text-sm">Repetição espaçada adaptativa. Foque nas suas fraquezas.</p>
 
-          <select value={areaId} onChange={(e) => setAreaId(Number(e.target.value))}
+          <Campo escuro rotulo="Área"><select value={areaId} onChange={(e) => setAreaId(Number(e.target.value))}
             className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             {AREAS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
-          </select>
+          </select></Campo>
 
-          <input value={topico} onChange={(e) => setTopico(e.target.value)}
-            placeholder="Tópico (ex: Critérios de HELLP, Estadiamento FIGO...)"
-            className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <Campo escuro rotulo="Tópico"><input value={topico} onChange={(e) => setTopico(e.target.value)}
+            placeholder="Ex.: Critérios de HELLP, Estadiamento FIGO"
+            className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" /></Campo>
 
           <button onClick={gerarCards} disabled={loading || !topico.trim()}
             className="w-full bg-purple-600 hover:bg-purple-500 disabled:bg-slate-700 text-white py-2.5 rounded-lg font-medium text-sm">
