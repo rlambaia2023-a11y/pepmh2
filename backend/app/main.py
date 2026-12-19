@@ -105,6 +105,8 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://localhost:3003",
+        "https://aprovatego.com.br",
+        "https://www.aprovatego.com.br",
         "https://pepmh2.vercel.app",
         "https://pepmh2.mhcuidar.com.br",
     ],

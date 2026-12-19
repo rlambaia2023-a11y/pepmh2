@@ -100,7 +100,7 @@ class RegisterReq(BaseModel):
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", os.getenv("SMTP_PASS", ""))
 SMTP_USER = os.getenv("SMTP_USER", "mh.cuidarsaude@gmail.com")
 NOTIFY_EMAIL = os.getenv("NOTIFY_EMAIL") or os.getenv("MASTER_EMAIL", "mh.cuidarsaude@gmail.com")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://aprovatego.com.br")
 
 
 def _send_email_sync(to: str, subject: str, body: str) -> None:
@@ -374,10 +374,25 @@ async def me(usuario=Depends(get_usuario_atual)):
 # WebAuthn — Face ID / impressão digital
 # ---------------------------------------------------------------------------
 
-RP_ID     = os.getenv("WEBAUTHN_RP_ID", "pepmh2.vercel.app")
+RP_ID     = os.getenv("WEBAUTHN_RP_ID", "aprovatego.com.br")
 RP_NAME   = os.getenv("WEBAUTHN_RP_NAME", "APROVA_TEGO")
-WA_ORIGIN = os.getenv("WEBAUTHN_ORIGIN", "https://pepmh2.vercel.app")
+WA_ORIGIN = os.getenv("WEBAUTHN_ORIGIN", "https://aprovatego.com.br")
 WA_TTL    = 90  # segundos
+
+# A biometria fica presa ao endereço em que foi cadastrada. O endereço antigo continua
+# aceito para quem já tinha Face ID lá; o frontend informa o endereço em X-App-Host.
+WA_SITES = {
+    RP_ID: WA_ORIGIN,
+    "aprovatego.com.br": "https://aprovatego.com.br",
+    "pepmh2.vercel.app": "https://pepmh2.vercel.app",
+}
+
+
+def _wa_site(request: Request) -> tuple[str, str]:
+    """(rp_id, origin) do endereço usado; host fora da lista cai no oficial."""
+    host = (request.headers.get("x-app-host") or "").split(":")[0].strip().lower()
+    return (host, WA_SITES[host]) if host in WA_SITES else (RP_ID, WA_ORIGIN)
+
 
 # Cache em memória de desafios pendentes: {chave: (challenge_bytes, expiry)}
 _wa_challenges: dict[str, tuple[bytes, float]] = {}
@@ -405,11 +420,12 @@ def _require_webauthn():
 # --- Registro: gera opções ---------------------------------------------------
 
 @router.post("/webauthn/register-options")
-async def webauthn_register_options(usuario=Depends(get_usuario_atual)):
+async def webauthn_register_options(request: Request, usuario=Depends(get_usuario_atual)):
     _require_webauthn()
+    rp_id, origin = _wa_site(request)
     user_id = str(usuario["id"])
     options = webauthn.generate_registration_options(
-        rp_id=RP_ID,
+        rp_id=rp_id,
         rp_name=RP_NAME,
         user_id=user_id.encode(),
         user_name=usuario["email"],
@@ -429,8 +445,9 @@ async def webauthn_register_options(usuario=Depends(get_usuario_atual)):
 # --- Registro: verifica e persiste -------------------------------------------
 
 @router.post("/webauthn/register")
-async def webauthn_register(body: dict, usuario=Depends(get_usuario_atual)):
+async def webauthn_register(body: dict, request: Request, usuario=Depends(get_usuario_atual)):
     _require_webauthn()
+    rp_id, origin = _wa_site(request)
     user_id = str(usuario["id"])
     challenge = _pop_challenge(f"reg:{user_id}")
     if not challenge:
@@ -442,8 +459,8 @@ async def webauthn_register(body: dict, usuario=Depends(get_usuario_atual)):
         verification = webauthn.verify_registration_response(
             credential=cred,
             expected_challenge=challenge,
-            expected_rp_id=RP_ID,
-            expected_origin=WA_ORIGIN,
+            expected_rp_id=rp_id,
+            expected_origin=origin,
             require_user_verification=True,
         )
     except Exception as e:
@@ -475,10 +492,11 @@ async def webauthn_register(body: dict, usuario=Depends(get_usuario_atual)):
 # --- Autenticação: gera opções -----------------------------------------------
 
 @router.post("/webauthn/login-options")
-async def webauthn_login_options():
+async def webauthn_login_options(request: Request):
     _require_webauthn()
+    rp_id, origin = _wa_site(request)
     options = webauthn.generate_authentication_options(
-        rp_id=RP_ID,
+        rp_id=rp_id,
         allow_credentials=[],  # discoverable — browser mostra lista de passkeys
         user_verification=UserVerificationRequirement.REQUIRED,
         timeout=60000,
@@ -492,8 +510,9 @@ async def webauthn_login_options():
 # --- Autenticação: verifica e retorna JWT ------------------------------------
 
 @router.post("/webauthn/login")
-async def webauthn_login(body: dict):
+async def webauthn_login(body: dict, request: Request):
     _require_webauthn()
+    rp_id, origin = _wa_site(request)
     # Cliente devolve o challengeKey que recebeu nas opções
     challenge_key = body.pop("challengeKey", None)
     if not challenge_key:
@@ -526,8 +545,8 @@ async def webauthn_login(body: dict):
         verification = webauthn.verify_authentication_response(
             credential=cred,
             expected_challenge=challenge,
-            expected_rp_id=RP_ID,
-            expected_origin=WA_ORIGIN,
+            expected_rp_id=rp_id,
+            expected_origin=origin,
             credential_public_key=bytes(row["public_key"]),
             credential_current_sign_count=row["sign_count"],
             require_user_verification=True,

@@ -15,6 +15,9 @@ export async function proxyTo(prefix: string, req: NextRequest, method: string, 
   if (auth && auth !== "Bearer null" && auth !== "Bearer undefined") headers["Authorization"] = auth;
   else if (cookieTok) headers["Authorization"] = `Bearer ${decodeURIComponent(cookieTok)}`;
 
+  // Endereço em que a pessoa abriu o sistema: o backend usa para validar Face ID/biometria
+  headers["X-App-Host"] = req.headers.get("host") ?? "";
+
   let body: string | undefined;
   if (method !== "GET" && method !== "DELETE") {
     try {

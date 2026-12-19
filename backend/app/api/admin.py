@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 ROLES_VALIDOS = ("admin", "professor", "mentor", "aluno")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://aprovatego.com.br")
 
 
 def _avisar_usuario(email: str, assunto: str, corpo: str) -> None:
