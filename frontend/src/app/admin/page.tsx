@@ -14,6 +14,7 @@ interface Usuario {
   created_at?: string;
   cadastro_status?: string;
   email_confirmado?: boolean;
+  master?: boolean;
 }
 
 interface SimuladoAdm {
@@ -48,6 +49,12 @@ export default function AdminPage() {
   const [msg, setMsg] = useState('');
   const [senhaModal, setSenhaModal] = useState<{ id: string; nome: string } | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
+  const [emailModal, setEmailModal] = useState<Usuario | null>(null);
+  const [novoEmail, setNovoEmail] = useState('');
+  const [excluirModal, setExcluirModal] = useState<Usuario | null>(null);
+  const [confirmaEmail, setConfirmaEmail] = useState('');
+  const [modalErro, setModalErro] = useState('');
+  const [processando, setProcessando] = useState(false);
   const [testandoEmail, setTestandoEmail] = useState(false);
   const [histModal, setHistModal] = useState<HistoricoAdm | null>(null);
   const [histCarregando, setHistCarregando] = useState(false);
@@ -123,6 +130,41 @@ export default function AdminPage() {
       if (!res.ok) { setMsg(`❌ ${data.detail || 'Não foi possível alterar a senha.'}`); return; }
       setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada!');
     } catch { setMsg('❌ Erro de conexão'); }
+  }
+
+  function abrirEmail(u: Usuario) { setEmailModal(u); setNovoEmail(u.email); setModalErro(''); }
+  function abrirExcluir(u: Usuario) { setExcluirModal(u); setConfirmaEmail(''); setModalErro(''); }
+
+  async function salvarEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!emailModal) return;
+    setProcessando(true); setModalErro('');
+    try {
+      const res = await fetch(`/api/admin/usuarios/${emailModal.id}/email`, {
+        method: 'PATCH',
+        headers: { ...h(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: novoEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setModalErro(typeof data.detail === 'string' ? data.detail : 'Não foi possível alterar o e-mail.'); return; }
+      setEmailModal(null); setMsg(`✅ ${data.mensagem || 'E-mail alterado.'}`);
+      await carregar();
+    } catch { setModalErro('Erro de conexão'); }
+    finally { setProcessando(false); }
+  }
+
+  async function excluirUsuario(e: React.FormEvent) {
+    e.preventDefault();
+    if (!excluirModal || confirmaEmail.trim().toLowerCase() !== excluirModal.email) return;
+    setProcessando(true); setModalErro('');
+    try {
+      const res = await fetch(`/api/admin/usuarios/${excluirModal.id}`, { method: 'DELETE', headers: h() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setModalErro(typeof data.detail === 'string' ? data.detail : 'Não foi possível excluir.'); return; }
+      setExcluirModal(null); setMsg(`✅ ${data.mensagem || 'Usuário excluído.'}`);
+      await carregar();
+    } catch { setModalErro('Erro de conexão'); }
+    finally { setProcessando(false); }
   }
 
   async function decidir(u: Usuario, acao: 'aprovar' | 'rejeitar') {
@@ -341,6 +383,18 @@ export default function AdminPage() {
                       style={{ background: '#fff0f3', color: '#c0392b', border: '1px solid #fca5a5', borderRadius: '.4rem', padding: '.4rem .8rem', fontSize: '.78rem', cursor: 'pointer', fontWeight: 700 }}>
                       ✕ Rejeitar
                     </button>
+                    <button
+                      onClick={() => abrirEmail(u)}
+                      style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      ✉️ E-mail
+                    </button>
+                    <button
+                      onClick={() => abrirExcluir(u)}
+                      style={{ background: '#c0392b', border: '1px solid #c0392b', color: '#fff', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      🗑️ Excluir
+                    </button>
                   </div>
                 ))}
               </div>
@@ -354,7 +408,7 @@ export default function AdminPage() {
                   opacity: u.ativo ? 1 : .55,
                 }}>
                   <div style={{ flex: 1, minWidth: '180px' }}>
-                    <div style={{ fontWeight: 700, color: '#1a1a2e', fontSize: '.9rem' }}>{u.nome}</div>
+                    <div style={{ fontWeight: 700, color: '#1a1a2e', fontSize: '.9rem' }}>{u.nome}{u.master && <span title="Conta protegida: não pode ser excluída" style={{ fontSize: '.7rem', color: '#7c3aed', fontWeight: 600 }}> · 🔒 Master</span>}</div>
                     <div style={{ fontSize: '.75rem', color: '#888' }}>{u.email}</div>
                     {u.bio && <div style={{ fontSize: '.72rem', color: '#aaa', marginTop: '.15rem' }}>{u.bio}</div>}
                   </div>
@@ -372,12 +426,23 @@ export default function AdminPage() {
                     >
                       📊 Histórico
                     </button>
+                    {!u.master && (
+                    <button
+                      onClick={() => abrirEmail(u)}
+                      style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      ✉️ E-mail
+                    </button>
+                    )}
+                    {(!u.master || u.id === user?.id) && (
                     <button
                       onClick={() => { setSenhaModal({ id: u.id, nome: u.nome }); setNovaSenha(''); }}
                       style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
                     >
                       🔑 Senha
                     </button>
+                    )}
+                    {!u.master && u.id !== user?.id && (<>
                     <button
                       onClick={() => toggleAtivo(u)}
                       style={{
@@ -389,6 +454,13 @@ export default function AdminPage() {
                     >
                       {u.ativo ? '⊘ Desativar' : '✓ Ativar'}
                     </button>
+                    <button
+                      onClick={() => abrirExcluir(u)}
+                      style={{ background: '#c0392b', border: '1px solid #c0392b', color: '#fff', borderRadius: '.4rem', padding: '.3rem .65rem', fontSize: '.75rem', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      🗑️ Excluir
+                    </button>
+                    </>)}
                   </div>
                 </div>
               ))}
@@ -468,6 +540,70 @@ export default function AdminPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal e-mail */}
+      {emailModal && (
+        <div role="dialog" aria-modal="true" aria-label="Alterar e-mail" style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999, padding: '1rem',
+        }}>
+          <form onSubmit={salvarEmail} style={{ background: '#fff', borderRadius: '1rem', padding: '2rem', width: '100%', maxWidth: '420px' }}>
+            <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>Alterar e-mail de {emailModal.nome}</h3>
+            <p style={{ fontSize: '.8rem', color: '#888', margin: '0 0 1rem' }}>
+              É o e-mail usado para entrar no sistema. A senha não muda.
+            </p>
+            <input
+              type="email" required autoFocus value={novoEmail} onChange={e => setNovoEmail(e.target.value)}
+              aria-label="Novo e-mail"
+              style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none', marginBottom: '1rem' }}
+            />
+            {modalErro && <div role="alert" style={{ fontSize: '.8rem', color: '#c0392b', marginBottom: '1rem' }}>{modalErro}</div>}
+            <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setEmailModal(null)} style={{ padding: '.5rem 1rem', borderRadius: '.5rem', border: '1px solid #e0e0e8', background: '#f9f9f9', cursor: 'pointer', fontWeight: 600 }}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={processando}
+                style={{ padding: '.5rem 1rem', borderRadius: '.5rem', background: '#c73b82', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700 }}>
+                {processando ? 'Salvando…' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal excluir */}
+      {excluirModal && (
+        <div role="dialog" aria-modal="true" aria-label="Excluir usuário" style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999, padding: '1rem',
+        }}>
+          <form onSubmit={excluirUsuario} style={{ background: '#fff', borderRadius: '1rem', padding: '2rem', width: '100%', maxWidth: '440px' }}>
+            <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem', color: '#c0392b' }}>Excluir {excluirModal.nome}?</h3>
+            <p style={{ fontSize: '.82rem', color: '#555', margin: '0 0 .75rem', lineHeight: 1.5 }}>
+              A conta e tudo o que é dela serão apagados: histórico, simulados, cronograma, aulas, agenda, prontuários,
+              pré-natal e teleconsultas. <strong>Não dá para desfazer.</strong> Para só bloquear o acesso, use Desativar.
+            </p>
+            <label style={{ fontSize: '.8rem', color: '#444', display: 'block', marginBottom: '.75rem' }}>
+              Para confirmar, digite <strong>{excluirModal.email}</strong>
+              <input
+                type="text" autoFocus autoComplete="off" autoCapitalize="none" value={confirmaEmail} onChange={e => setConfirmaEmail(e.target.value)}
+                style={{ width: '100%', padding: '.65rem .9rem', border: '1.5px solid #e0e0e8', borderRadius: '.6rem', fontSize: '.9rem', boxSizing: 'border-box', outline: 'none', marginTop: '.4rem' }}
+              />
+            </label>
+            {modalErro && <div role="alert" style={{ fontSize: '.8rem', color: '#c0392b', marginBottom: '1rem' }}>{modalErro}</div>}
+            <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setExcluirModal(null)} style={{ padding: '.5rem 1rem', borderRadius: '.5rem', border: '1px solid #e0e0e8', background: '#f9f9f9', cursor: 'pointer', fontWeight: 600 }}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={processando || confirmaEmail.trim().toLowerCase() !== excluirModal.email}
+                style={{ padding: '.5rem 1rem', borderRadius: '.5rem', background: '#c0392b', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700,
+                         opacity: confirmaEmail.trim().toLowerCase() !== excluirModal.email ? .5 : 1 }}>
+                {processando ? 'Excluindo…' : 'Excluir de vez'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -1,9 +1,11 @@
 import asyncio
+import html
 from uuid import UUID
 import logging
 import os
 from typing import Optional
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from passlib.context import CryptContext
 from pydantic import BaseModel
@@ -17,6 +19,12 @@ pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 ROLES_VALIDOS = ("admin", "professor", "mentor", "aluno")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://pepmh2.vercel.app")
+# Conta dona do sistema: não pode ser excluída, desativada, rebaixada nem trocar de e-mail pelo painel
+MASTER_EMAIL = (os.getenv("MASTER_EMAIL") or "mh.cuidarsaude@gmail.com").strip().lower()
+
+
+def _eh_master(email: Optional[str]) -> bool:
+    return (email or "").strip().lower() == MASTER_EMAIL
 
 
 def _avisar_usuario(email: str, assunto: str, corpo: str) -> None:
@@ -50,6 +58,10 @@ class AtualizarSenhaReq(BaseModel):
     nova_senha: str
 
 
+class AtualizarEmailReq(BaseModel):
+    email: str
+
+
 class AtualizarUsuarioReq(BaseModel):
     nome: Optional[str] = None
     role: Optional[str] = None
@@ -72,7 +84,7 @@ async def listar_usuarios(filtro: Optional[str] = None, admin=Depends(require_ad
         rows = await pool.fetch(
             "SELECT id, nome, email, role, ativo, cadastro_status, email_confirmado, bio, created_at FROM usuarios ORDER BY role, nome"
         )
-    return [dict(r) for r in rows]
+    return [{**dict(r), "master": _eh_master(r["email"])} for r in rows]
 
 
 @router.post("/usuarios/{user_id}/aprovar")
@@ -189,9 +201,11 @@ async def _proteger_admin(pool, admin, user_id: str, perde_admin: bool) -> None:
     if str(admin["id"]) == str(user_id):
         raise HTTPException(status_code=400, detail="Você não pode desativar nem tirar o perfil de admin da sua própria conta.")
     try:
-        alvo = await pool.fetchrow("SELECT role, ativo FROM usuarios WHERE id = $1::uuid", user_id)
+        alvo = await pool.fetchrow("SELECT email, role, ativo FROM usuarios WHERE id = $1::uuid", user_id)
     except Exception:
         alvo = None
+    if alvo and _eh_master(alvo["email"]):
+        raise HTTPException(status_code=403, detail="A conta Master não pode ser excluída, desativada nem perder o perfil de admin.")
     if alvo and alvo["role"] == "admin" and alvo["ativo"]:
         n = await pool.fetchval("SELECT COUNT(*) FROM usuarios WHERE role = 'admin' AND ativo = true")
         if n <= 1:
@@ -238,6 +252,9 @@ async def alterar_senha(user_id: UUID, req: AtualizarSenhaReq, admin=Depends(req
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
+    email = await pool.fetchval("SELECT email FROM usuarios WHERE id = $1", user_id)
+    if _eh_master(email) and str(admin["id"]) != str(user_id):
+        raise HTTPException(status_code=403, detail="Só o próprio Master pode trocar a senha da conta Master.")
     h = pwd_ctx.hash(req.nova_senha)
     r = await pool.execute(
         "UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2", h, user_id
@@ -247,16 +264,64 @@ async def alterar_senha(user_id: UUID, req: AtualizarSenhaReq, admin=Depends(req
     return {"mensagem": "Senha atualizada"}
 
 
-@router.delete("/usuarios/{user_id}")
-async def desativar_usuario(user_id: UUID, admin=Depends(require_admin)):
+@router.patch("/usuarios/{user_id}/email")
+async def alterar_email(user_id: UUID, req: AtualizarEmailReq, admin=Depends(require_admin)):
+    """Corrige o e-mail de login. Se o cadastro ainda não foi confirmado, manda um código novo ao endereço certo."""
+    novo = (req.email or "").strip().lower()
+    local, _, dominio = novo.partition("@")
+    if (not local or "@" in dominio or "." not in dominio.strip(".") or len(novo) > 254
+            or any(ch.isspace() for ch in novo)):
+        raise HTTPException(status_code=400, detail="E-mail inválido.")
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
+    u = await pool.fetchrow("SELECT id, nome, email, email_confirmado FROM usuarios WHERE id = $1", user_id)
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    if _eh_master(u["email"]):
+        raise HTTPException(status_code=403, detail="O e-mail da conta Master não pode ser trocado pelo painel.")
+    if _eh_master(novo):
+        raise HTTPException(status_code=409, detail="Este e-mail é reservado à conta Master.")
+    if novo == u["email"]:
+        raise HTTPException(status_code=400, detail="Este já é o e-mail do usuário.")
+    try:
+        await pool.execute("UPDATE usuarios SET email = $1, updated_at = NOW() WHERE id = $2", novo, user_id)
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Já existe outro usuário com este e-mail.")
+    logger.info("E-mail do usuário %s alterado pelo admin %s", user_id, admin["id"])
+
+    if not u["email_confirmado"]:
+        from app.api.auth import _enviar_codigo
+        enviado, _ = await _enviar_codigo(pool, u["id"], u["nome"], novo)
+        return {"ok": True, "email": novo,
+                "mensagem": "E-mail corrigido. " + ("Enviamos um código de confirmação para o novo endereço."
+                            if enviado else "Não conseguimos enviar o código agora; o usuário pode pedir o reenvio.")}
+    _avisar_usuario(novo, "Seu e-mail de acesso foi atualizado",
+                    f"""<p>Olá, {html.escape(u['nome'].split(' ')[0])}! A partir de agora, entre no APROVA_TEGO com este e-mail.
+                    Sua senha continua a mesma.</p>
+                    <p><a href="{FRONTEND_URL}/login" style="background:#c73b82;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none">Entrar</a></p>""")
+    return {"ok": True, "email": novo, "mensagem": "E-mail alterado. Avisamos o usuário no novo endereço."}
+
+
+@router.delete("/usuarios/{user_id}")
+async def excluir_usuario(user_id: UUID, admin=Depends(require_admin)):
+    """Exclui a conta de vez. Os dados do usuário saem junto (ON DELETE CASCADE); turmas e salas que ele criou ficam.
+    Para só bloquear o acesso, use PATCH com ativo=false."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Banco indisponível")
+    u = await _usuario_ou_404(pool, user_id)
     await _proteger_admin(pool, admin, user_id, True)
-    await pool.execute(
-        "UPDATE usuarios SET ativo = false, updated_at = NOW() WHERE id = $1", user_id
-    )
-    return {"mensagem": "Usuário desativado"}
+    from app.services.simulado import cancelar_preparo
+    for r in await pool.fetch("SELECT id FROM tego_simulados_v2 WHERE usuario_id = $1 AND status = 'preparando'", user_id):
+        cancelar_preparo(str(r["id"]))
+    async with pool.acquire() as con:
+        async with con.transaction():
+            # única referência a usuarios sem ON DELETE: o assunto fica, só perde o autor
+            await con.execute("UPDATE mentoria_assuntos SET criado_por = NULL WHERE criado_por = $1", user_id)
+            await con.execute("DELETE FROM usuarios WHERE id = $1", user_id)
+    logger.info("Usuário %s excluído pelo admin %s", user_id, admin["id"])
+    return {"ok": True, "mensagem": f"Usuário {u['nome']} excluído."}
 
 
 # ── Histórico e simulados de qualquer usuário (só master) ────────────────────
