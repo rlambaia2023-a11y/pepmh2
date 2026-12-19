@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ativarBiometria, credencialLocal, esquecerCredencialLocal, temBiometriaNoAparelho } from "@/lib/biometria";
 import { dataBR } from "@/lib/datas";
+import { guardarToken } from "@/lib/sessao";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 
 type Biometria = { id: string; credential_id: string; aparelho: string; criada_em: string };
@@ -163,7 +164,8 @@ function Senha({ email }: { email: string }) {
     if (nova !== repete) { setAviso({ ok: false, texto: "A confirmação está diferente da nova senha." }); return; }
     setEnviando(true);
     try {
-      const r = await apiPost<{ mensagem: string }>("/api/meus-dados/senha", { senha_atual: atual, nova_senha: nova });
+      const r = await apiPost<{ mensagem: string; access_token?: string }>("/api/meus-dados/senha", { senha_atual: atual, nova_senha: nova });
+      if (r.access_token) guardarToken(r.access_token);
       setAtual(""); setNova(""); setRepete(""); setAviso({ ok: true, texto: r.mensagem });
     } catch (x) { setAviso(erroDe(x)); } finally { setEnviando(false); }
   }

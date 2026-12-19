@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from passlib.context import CryptContext
 from pydantic import BaseModel
 
-from app.api.auth import get_usuario_atual
+from app.api.auth import get_usuario_atual, token_de
 from app.services.db import get_pool
 
 router = APIRouter()
@@ -266,7 +266,10 @@ async def alterar_senha(user_id: UUID, req: AtualizarSenhaReq, admin=Depends(req
     )
     if r.endswith(" 0"):
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
-    return {"mensagem": "Senha atualizada"}
+    resp = {"mensagem": "Senha atualizada"}
+    if str(admin["id"]) == str(user_id):      # a própria sessão também caiu: segue com um token novo
+        resp["access_token"] = token_de({**admin, "senha_hash": h})
+    return resp
 
 
 @router.patch("/usuarios/{user_id}/email")

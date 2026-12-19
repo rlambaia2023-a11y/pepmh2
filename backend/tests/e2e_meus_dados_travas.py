@@ -1,6 +1,6 @@
 """Meus dados (nome, senha, e-mail, biometria) e travas do Admin. Só dados fictícios.
 Suba o backend com tests/run_fake_email.py (DOCS_PUBLICAS=1, MASTER_EMAIL=admin@teste.com, MASTER_SENHA=Admin123).
-DATABASE_URL e EMAILS_JSONL precisam ser os mesmos do backend. Use só banco de teste: o Master fica inativo por instantes."""
+DATABASE_URL, EMAILS_JSONL e JWT_SECRET precisam ser os mesmos do backend. Use só banco de teste: o Master fica inativo por instantes."""
 import asyncio, json, os, re, sys, uuid
 import asyncpg, httpx
 
@@ -107,6 +107,22 @@ def senha(h, at, nv): return c.post(f"{D}/senha", headers=h, json={"senha_atual"
 t("senha atual errada é recusada e nada muda", senha(AL, "Errada99", "Nova1234").status_code == 400 and login(eal).status_code == 200)
 t("senha nova curta ou igual é recusada", senha(AL, "Senha123", "123").status_code == 400 and senha(AL, "Senha123", "Senha123").status_code == 400)
 t("troca a senha com a atual certa", senha(AL, "Senha123", "Nova1234").status_code == 200 and login(eal).status_code == 401 and login(eal, "Nova1234").status_code == 200)
+AL = cab(login(eal, "Nova1234"))      # a troca encerrou a sessão anterior
+me = lambda h: c.get("/api/auth/me", headers=h).status_code
+so, eo, S1 = criar("aluno"); S2 = cab(login(eo))
+t("errar a senha atual não derruba ninguém", senha(S1, "Errada99", "Nova1234").status_code == 400 and (me(S1), me(S2)) == (200, 200))
+r = senha(S1, "Senha123", "Nova1234")
+t("trocar a senha derruba as outras sessões e mantém quem trocou", (me(S1), me(S2), me(cab(r))) == (401, 401, 200))
+t("sessão derrubada não abre nenhum dado", c.get(f"{D}/perfil", headers=S2).status_code == 401 and c.get("/api/historico/me", headers=S2).status_code == 401)
+S3 = cab(login(eo, "Nova1234"))
+r = c.patch(f"{U}/{so}/senha", headers=M, json={"nova_senha": "Outra1234"})
+t("senha trocada pelo Admin derruba a pessoa e não entrega token dela", r.status_code == 200 and "access_token" not in r.json() and me(S3) == 401 and me(M) == 200)
+t("trocar nome não derruba a sessão", c.patch(f"{D}/perfil", headers=(h := cab(login(eo, "Outra1234"))), json={"nome": "Outro TESTE"}).status_code == 200 and me(h) == 200)
+t("o hash da senha não aparece nas respostas", all("senha" not in c.get(p, headers=h).text and "$2b$" not in c.get(p, headers=h).text for p in ("/api/auth/me", f"{D}/perfil")))
+import jwt, time
+velho = {"Authorization": "Bearer " + jwt.encode({"sub": so, "exp": int(time.time()) + 600}, os.environ["JWT_SECRET"], algorithm="HS256")} if os.getenv("JWT_SECRET") else None
+t("quem já estava logado antes da atualização continua", velho is None or me(velho) == 200)
+t("marca de senha forjada ou trocada é recusada", velho is None or me({"Authorization": "Bearer " + jwt.encode({"sub": so, "sv": "x", "exp": int(time.time()) + 600}, os.environ["JWT_SECRET"], algorithm="HS256")}) == 401)
 _, ex, X = criar("aluno")
 t("8 erros bloqueiam (429), até com a senha certa", [senha(X, "Errada99", "Nova1234").status_code for _ in range(9)] == [400] * 8 + [429] and senha(X, "Senha123", "Nova1234").status_code == 429)
 

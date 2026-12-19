@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -53,6 +55,17 @@ def criar_token(data: dict) -> str:
     return jwt.encode({**data, "exp": exp}, SECRET_KEY, algorithm=ALGORITHM)
 
 
+def _marca_senha(senha_hash: str) -> str:
+    """Impressão da senha atual, guardada no token: trocou a senha, os tokens antigos deixam de valer."""
+    return hmac.new(SECRET_KEY.encode(), senha_hash.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def token_de(row) -> str:
+    """Token de sessão. row precisa ter id, role, nome e senha_hash."""
+    return criar_token({"sub": str(row["id"]), "role": row["role"], "nome": row["nome"],
+                        "sv": _marca_senha(row["senha_hash"])})
+
+
 async def get_usuario_atual(token: str = Depends(oauth2_scheme)):
     if not token:
         raise HTTPException(status_code=401, detail="Token não fornecido")
@@ -70,14 +83,19 @@ async def get_usuario_atual(token: str = Depends(oauth2_scheme)):
 
     try:
         row = await pool.fetchrow(
-            "SELECT id, nome, email, role, ativo, bio, avatar_url FROM usuarios WHERE id = $1::uuid AND ativo = true",
+            "SELECT id, nome, email, role, ativo, bio, avatar_url, senha_hash FROM usuarios WHERE id = $1::uuid AND ativo = true",
             user_id,
         )
     except Exception:
         row = None
     if not row:
         raise HTTPException(status_code=401, detail="Usuário não encontrado")
-    return dict(row)
+    usuario = dict(row)
+    marca = _marca_senha(usuario.pop("senha_hash"))      # o hash não sai daqui
+    # Token sem "sv" é de antes desta regra e vence sozinho em até 24 h
+    if "sv" in payload and not hmac.compare_digest(str(payload["sv"]), marca):
+        raise HTTPException(status_code=401, detail="Sua senha foi trocada. Entre de novo com a senha nova.")
+    return usuario
 
 
 # Quem pode usar os módulos clínicos (pacientes, prontuário, pré-natal, agenda, teleconsulta e IA clínica).
@@ -121,7 +139,7 @@ def _send_email_sync(to: str, subject: str, body: str) -> None:
 
 
 def _build_response(row: dict) -> dict:
-    token = criar_token({"sub": str(row["id"]), "role": row["role"], "nome": row["nome"]})
+    token = token_de(row)
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -550,7 +568,7 @@ async def webauthn_login(body: dict, request: Request):
     row = await pool.fetchrow(
         """
         SELECT wc.id, wc.public_key, wc.sign_count,
-               u.id as usuario_id, u.nome, u.email, u.role, u.ativo
+               u.id as usuario_id, u.nome, u.email, u.role, u.ativo, u.senha_hash
         FROM webauthn_credentials wc
         JOIN usuarios u ON u.id = wc.usuario_id
         WHERE wc.credential_id = $1 AND u.ativo = true
@@ -581,11 +599,7 @@ async def webauthn_login(body: dict, request: Request):
         verification.new_sign_count, row["id"],
     )
 
-    token = criar_token({
-        "sub": str(row["usuario_id"]),
-        "role": row["role"],
-        "nome": row["nome"],
-    })
+    token = token_de({**dict(row), "id": row["usuario_id"]})
     return {
         "access_token": token,
         "token_type": "bearer",

@@ -3,7 +3,7 @@ Meus dados: cada pessoa cuida da própria conta — /api/meus-dados (qualquer pe
 
 GET    /perfil               nome, e-mail, perfil e aparelhos com Face ID/biometria
 PATCH  /perfil               troca o nome
-POST   /senha                troca a senha (pede a atual)
+POST   /senha                troca a senha (pede a atual), encerra as outras sessões e devolve um token novo
 POST   /email/codigo         pede a troca de e-mail (pede a senha) e manda um código ao endereço novo
 POST   /email/confirmar      confere o código e só então troca o e-mail
 DELETE /biometrias/{id}      desativa o Face ID/biometria de um aparelho
@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from app.api.admin import _avisar_usuario, _eh_master
 from app.api.auth import (CODIGO_ESPERA_REENVIO_S, CODIGO_MAX_TENTATIVAS, _FALHAS, _chave_troca, _enviar_codigo,
-                          _falhas_recentes, _hash_codigo, _registrar_falha, get_usuario_atual, pwd_ctx)
+                          _falhas_recentes, _hash_codigo, _registrar_falha, get_usuario_atual, pwd_ctx, token_de)
 from app.services.db import get_pool
 
 router = APIRouter()
@@ -100,10 +100,11 @@ async def trocar_senha(req: SenhaReq, usuario=Depends(get_usuario_atual)):
     await _conferir_senha(pool, usuario, req.senha_atual)
     if req.nova_senha == req.senha_atual:
         raise HTTPException(400, "A nova senha precisa ser diferente da atual.")
-    await pool.execute("UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2",
-                       pwd_ctx.hash(req.nova_senha), usuario["id"])
+    h = pwd_ctx.hash(req.nova_senha)
+    await pool.execute("UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2", h, usuario["id"])
     logger.info("Usuário %s trocou a própria senha", usuario["id"])
-    return {"ok": True, "mensagem": "Senha alterada. Use a nova no próximo acesso."}
+    return {"ok": True, "access_token": token_de({**usuario, "senha_hash": h}),
+            "mensagem": "Senha alterada. Os outros aparelhos conectados precisarão entrar de novo."}
 
 
 def _email_novo(usuario, email: str) -> str:

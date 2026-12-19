@@ -6,6 +6,7 @@ import BackupPainel from '@/components/BackupPainel';
 import BotaoBackupCompleto from '@/components/BotaoBackupCompleto';
 import { ConfirmarModal, type Confirmacao } from '@/components/ConfirmarModal';
 import { Paginacao } from '@/components/Paginacao';
+import { guardarToken } from '@/lib/sessao';
 import { buscarPessoas, paginar, statusConta } from '@/lib/listas';
 
 interface Usuario {
@@ -152,7 +153,8 @@ export default function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg(`❌ ${data.detail || 'Não foi possível alterar a senha.'}`); return; }
-      setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada!');
+      if (data.access_token) guardarToken(data.access_token);   // trocou a própria senha
+      setSenhaModal(null); setNovaSenha(''); setMsg('✅ Senha alterada! As sessões abertas dessa conta foram encerradas.');
     } catch { setMsg('❌ Erro de conexão'); }
   }
 
@@ -680,7 +682,7 @@ export default function AdminPage() {
           <div style={{ background: '#fff', borderRadius: '1rem', padding: '2rem', width: '100%', maxWidth: '380px' }}>
             <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>Alterar senha de {senhaModal.nome}</h3>
             <p style={{ fontSize: '.8rem', color: '#888', margin: '0 0 1rem' }}>
-              O usuário deve alterar na próxima sessão.
+              As sessões abertas dessa conta serão encerradas. Peça para a pessoa trocar a senha em Meus dados.
             </p>
             <input
               type="password" value={novaSenha} onChange={e => setNovaSenha(e.target.value)}

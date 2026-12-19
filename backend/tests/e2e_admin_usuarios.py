@@ -49,7 +49,9 @@ for nome, r in {
     "trocar e-mail": c.patch(f"{U}/{mid}/email", headers=A2, json={"email": novo()}),
 }.items(): t(f"outro admin não consegue {nome} o Master", r.status_code == 403, r.text)
 t("Master não se exclui", c.delete(f"{U}/{mid}", headers=M).status_code in (400, 403))
-t("Master troca a própria senha", c.patch(f"{U}/{mid}/senha", headers=M, json={"nova_senha": "Admin123"}).status_code == 200)
+r = c.patch(f"{U}/{mid}/senha", headers=M, json={"nova_senha": "Admin123"})
+t("Master troca a própria senha e segue logado com o token novo", r.status_code == 200 and c.get("/api/auth/me", headers=M).status_code == 401
+  and c.get("/api/auth/me", headers=(M := cab(r))).status_code == 200, r.text)
 t("admin comum não se exclui", c.delete(f"{U}/{adm2}", headers=A2).status_code == 400)
 
 # exclusão

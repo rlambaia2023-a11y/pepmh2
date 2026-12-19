@@ -63,7 +63,7 @@ As telas chamam `/api/...` no Next, que repassa ao backend por `frontend/src/lib
 **Datas:** na tela, sempre dd/mm/aaaa, 24h e horário de Brasília; na API e no banco, sempre ISO. Tela usa `lib/datas.ts` e `components/CampoData.tsx` (`CampoData`, `CampoHora`), nunca `<input type="date">` nem `toLocaleString`; backend usa `services/datas.py` (`hoje_br`), nunca `date.today()`. `npm test` em `frontend/` confere.
 **Agenda:** horário no passado ou ocupado (agenda ou teleconsulta da mesma profissional) responde 409 com o aviso; `confirmar: true` grava mesmo assim.
 
-**Login:** e-mail e senha (bcrypt), JWT de 24 h, bloqueio de 15 min após 8 erros. Cadastro público: código por e-mail (15 min) → pendente → aprovação no Admin. O perfil é relido do banco a cada chamada.
+**Login:** e-mail e senha (bcrypt), JWT de 24 h, bloqueio de 15 min após 8 erros. Cadastro público: código por e-mail (15 min) → pendente → aprovação no Admin. O perfil é relido do banco a cada chamada. O token leva uma marca da senha (`sv`): trocar a senha, pela pessoa ou pelo Admin, encerra as sessões abertas; criar token só por `token_de`.
 **Perfis no banco:** `admin`, `professor`, `mentor`, `aluno`. Na tela, `professor` aparece como **Profissional**.
 **Face ID:** ativa e desativa em Meus dados (também é oferecido após o login com senha); vale apenas no endereço em que foi ativado. Código da tela em `lib/biometria.ts`. Não mude `WEBAUTHN_RP_ID`.
 **Conta Master** (`MASTER_EMAIL`): protegida no servidor contra exclusão, rebaixamento e troca de e-mail.
@@ -75,7 +75,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 ## Problemas conhecidos (19/12/2026)
 
 1. "Esqueci minha senha" só mostra "Função em breve": quem esqueceu depende do admin.
-2. Trocar a senha não derruba sessões abertas (o token vale até 24 h).
+2. Não há registro das ações do admin (só o log do servidor).
 3. Excluir um usuário apaga em cascata as fichas de paciente e os prontuários dele.
 4. O backup diário por e-mail leva o banco inteiro: decidir como proteger antes de ter paciente real.
 
@@ -83,7 +83,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 
 - **(a) Cadastro de paciente, bloqueio clínico e IA só com Gemini.** Feita. Falta remover `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` da Railway (o código não usa mais).
 - **(b) Datas pt-BR + Exames do Pré-natal.** Feita. Exame exige ficha de paciente; `gestacoes_usuario` segue sem uso.
-- **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Ficaram de fora: derrubar sessões ao trocar senha, registro das ações do admin e impedir exclusão de usuário com prontuário.
+- **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Trocar a senha encerra as outras sessões. Ficaram de fora: registro das ações do admin e impedir exclusão de usuário com prontuário.
 - **(d) Menu, carregamento e nome TEGO AprovaIA.** Menu por perfil, estados de carregamento, troca do nome nas telas, e-mails e app instalado.
 
 Decidido pelo Harrison em 19/12/2026: mentor não acessa o clínico; "Profissional" é o `professor` de hoje; aluno mantém o relato clínico de estudo (`api/relato.py`). O relato só tem API, sem tela: quando houver, avisar para não usar dado de paciente real.
