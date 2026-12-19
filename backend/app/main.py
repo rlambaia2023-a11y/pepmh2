@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia, pacientes
+from app.api import prontuario, ia, prenatal, tego, agenda, teleconsulta, auth, admin, video, mentoria, relato, historico, simulado, cronograma, turmas, pergunte_ia, pacientes, meus_dados
 from app.api.auth import require_clinico
 from app.migrate import run_migrations
 
@@ -117,6 +117,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router,       prefix="/api/auth",        tags=["autenticação"])
+app.include_router(meus_dados.router, prefix="/api/meus-dados",  tags=["meus dados"])
 app.include_router(admin.router,      prefix="/api/admin",       tags=["admin"])
 app.include_router(video.router,      prefix="/api/video",       tags=["mentoria vídeo"])
 # Módulos clínicos: a trava fica no router inteiro, então rota nova já nasce protegida.

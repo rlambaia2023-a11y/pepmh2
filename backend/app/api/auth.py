@@ -202,9 +202,16 @@ def _hash_codigo(usuario_id, codigo: str) -> str:
     return hashlib.sha256(f"{usuario_id}:{codigo}:{SECRET_KEY}".encode()).hexdigest()
 
 
-async def _enviar_codigo(pool, usuario_id, nome: str, email: str) -> tuple[bool, str]:
-    """Gera um código novo (invalida o anterior) e envia por e-mail."""
+def _chave_troca(usuario_id, novo_email: str) -> str:
+    """Prende o código de troca de e-mail ao endereço pedido: não serve para confirmar outro."""
+    return f"{usuario_id}:troca:{novo_email}"
+
+
+async def _enviar_codigo(pool, usuario_id, nome: str, email: str, troca: bool = False) -> tuple[bool, str]:
+    """Gera um código novo (invalida o anterior) e envia por e-mail.
+    troca=True: é o pedido de quem já tem conta para passar a entrar com este endereço."""
     import asyncio
+    from html import escape
     from app.services.email import enviar_email, moldura
     codigo = f"{secrets.randbelow(1_000_000):06d}"
     await pool.execute(
@@ -212,14 +219,16 @@ async def _enviar_codigo(pool, usuario_id, nome: str, email: str) -> tuple[bool,
            VALUES ($1, $2, NOW() + make_interval(mins => $3), 0, NOW())
            ON CONFLICT (usuario_id) DO UPDATE SET codigo_hash = EXCLUDED.codigo_hash,
              expira_em = EXCLUDED.expira_em, tentativas = 0, enviado_em = NOW()""",
-        usuario_id, _hash_codigo(usuario_id, codigo), CODIGO_VALIDADE_MIN,
+        usuario_id, _hash_codigo(_chave_troca(usuario_id, email) if troca else usuario_id, codigo), CODIGO_VALIDADE_MIN,
     )
-    primeiro = (nome or "").strip().split(" ")[0] or "olá"
+    primeiro = escape((nome or "").strip().split(" ")[0] or "olá")
+    motivo, ignore = (("trocar o e-mail da sua conta", "pediu a troca") if troca
+                      else ("confirmar seu e-mail", "se cadastrou"))
     html = moldura(
         "Seu código de confirmação",
-        f"""<p>Olá, {primeiro}! Use o código abaixo para confirmar seu e-mail no APROVA_TEGO:</p>
+        f"""<p>Olá, {primeiro}! Use o código abaixo para {motivo} no APROVA_TEGO:</p>
         <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#c73b82;text-align:center;margin:20px 0">{codigo}</p>
-        <p>Ele vale por {CODIGO_VALIDADE_MIN} minutos. Se não foi você quem se cadastrou, ignore esta mensagem.</p>""",
+        <p>Ele vale por {CODIGO_VALIDADE_MIN} minutos. Se não foi você quem {ignore}, ignore esta mensagem.</p>""",
     )
     return await asyncio.to_thread(enviar_email, email, f"{codigo} é o seu código do APROVA_TEGO", html)
 

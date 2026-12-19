@@ -112,14 +112,14 @@ async def rejeitar_usuario(user_id: UUID, admin=Depends(require_admin)):
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
-    await _proteger_admin(pool, admin, user_id, True)
-    row = await pool.fetchrow("SELECT id, nome, email FROM usuarios WHERE id=$1", user_id)
-    if not row:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado")
-    await pool.execute(
-        "UPDATE usuarios SET ativo=false, cadastro_status='rejeitado', updated_at=NOW() WHERE id=$1",
-        user_id,
-    )
+    row = await _usuario_ou_404(pool, user_id)
+    async with pool.acquire() as con:
+        async with con.transaction():
+            await _proteger_admin(con, admin, user_id, True)
+            await con.execute(
+                "UPDATE usuarios SET ativo=false, cadastro_status='rejeitado', updated_at=NOW() WHERE id=$1",
+                user_id,
+            )
     _avisar_usuario(row["email"], "Sobre o seu cadastro no APROVA_TEGO",
                     f"""<p>Olá, {row['nome'].split(' ')[0]}. Seu cadastro não foi aprovado.
                     Se achar que houve engano, responda para mh.cuidarsaude@gmail.com.</p>""")
@@ -194,22 +194,24 @@ async def criar_usuario(req: CriarUsuarioReq, admin=Depends(require_admin)):
 
 # ── Admin: atualizar usuário ─────────────────────────────────────────────────
 
-async def _proteger_admin(pool, admin, user_id: str, perde_admin: bool) -> None:
-    """Impede o admin de se trancar fora e o sistema de ficar sem nenhum admin ativo."""
+async def _proteger_admin(con, admin, user_id, perde_admin: bool) -> None:
+    """Impede o admin de se trancar fora e o sistema de ficar sem nenhum admin ativo.
+
+    Chamar dentro da mesma transação da alteração: a trava nas linhas dos admins faz dois
+    administradores que tentem desativar um ao outro ao mesmo tempo passarem um de cada vez."""
     if not perde_admin:
         return
     if str(admin["id"]) == str(user_id):
         raise HTTPException(status_code=400, detail="Você não pode desativar nem tirar o perfil de admin da sua própria conta.")
-    try:
-        alvo = await pool.fetchrow("SELECT email, role, ativo FROM usuarios WHERE id = $1::uuid", user_id)
-    except Exception:
-        alvo = None
+    alvo = await con.fetchrow("SELECT email FROM usuarios WHERE id = $1", user_id)
     if alvo and _eh_master(alvo["email"]):
         raise HTTPException(status_code=403, detail="A conta Master não pode ser excluída, desativada nem perder o perfil de admin.")
-    if alvo and alvo["role"] == "admin" and alvo["ativo"]:
-        n = await pool.fetchval("SELECT COUNT(*) FROM usuarios WHERE role = 'admin' AND ativo = true")
-        if n <= 1:
-            raise HTTPException(status_code=400, detail="Este é o único administrador ativo.")
+    ativos = {str(r["id"]) for r in await con.fetch(
+        "SELECT id FROM usuarios WHERE role = 'admin' AND ativo = true ORDER BY id FOR UPDATE")}
+    if ativos == {str(user_id)}:
+        raise HTTPException(status_code=400, detail="Este é o único administrador ativo.")
+    if str(admin["id"]) not in ativos:      # perdeu o acesso entre o login conferido e a trava
+        raise HTTPException(status_code=403, detail="Acesso restrito a administradores")
 
 
 @router.patch("/usuarios/{user_id}")
@@ -217,9 +219,6 @@ async def atualizar_usuario(user_id: UUID, req: AtualizarUsuarioReq, admin=Depen
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
-    await _proteger_admin(pool, admin, user_id,
-                          (req.ativo is False) or (req.role is not None and req.role != "admin"))
-
     sets, vals = [], []
     if req.nome is not None:
         sets.append(f"nome = ${len(vals)+1}"); vals.append(req.nome)
@@ -241,7 +240,13 @@ async def atualizar_usuario(user_id: UUID, req: AtualizarUsuarioReq, admin=Depen
     sets.append("updated_at = NOW()")
     vals.append(user_id)
     q = f"UPDATE usuarios SET {', '.join(sets)} WHERE id = ${len(vals)}"
-    await pool.execute(q, *vals)
+    async with pool.acquire() as con:
+        async with con.transaction():
+            await _proteger_admin(con, admin, user_id,
+                                  (req.ativo is False) or (req.role is not None and req.role != "admin"))
+            r = await con.execute(q, *vals)
+    if r.endswith(" 0"):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
     return {"mensagem": "Usuário atualizado"}
 
 
@@ -311,12 +316,12 @@ async def excluir_usuario(user_id: UUID, admin=Depends(require_admin)):
     if not pool:
         raise HTTPException(status_code=503, detail="Banco indisponível")
     u = await _usuario_ou_404(pool, user_id)
-    await _proteger_admin(pool, admin, user_id, True)
     from app.services.simulado import cancelar_preparo
-    for r in await pool.fetch("SELECT id FROM tego_simulados_v2 WHERE usuario_id = $1 AND status = 'preparando'", user_id):
-        cancelar_preparo(str(r["id"]))
     async with pool.acquire() as con:
         async with con.transaction():
+            await _proteger_admin(con, admin, user_id, True)
+            for r in await con.fetch("SELECT id FROM tego_simulados_v2 WHERE usuario_id = $1 AND status = 'preparando'", user_id):
+                cancelar_preparo(str(r["id"]))
             # única referência a usuarios sem ON DELETE: o assunto fica, só perde o autor
             await con.execute("UPDATE mentoria_assuntos SET criado_por = NULL WHERE criado_por = $1", user_id)
             await con.execute("DELETE FROM usuarios WHERE id = $1", user_id)

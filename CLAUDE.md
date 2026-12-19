@@ -37,7 +37,7 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 - Migrações: `backend/app/migrate.py` roda os SQL de `backend/app/models/` a cada subida. Arquivo novo entra em `SQL_FILES` e precisa ser idempotente. **Erro de migração só vira aviso no log e o sistema sobe assim mesmo**: confira o log depois de publicar.
 - Backup do banco inteiro todo dia às 3h, por e-mail (e no Google Drive, se conectado).
 - Os e-mails seguem apontando para `pepmh2.vercel.app` (`FRONTEND_URL`) até o domínio novo estar todo testado.
-- Testes: `backend/tests/e2e_*.py`, contra backend local com Postgres descartável. Nunca contra produção. Em banco vazio, `e2e_meet2.py` falha 1 de 8: espera a sala principal já com link do Meet. Tela: `npm test`.
+- Testes: `backend/tests/e2e_*.py`, contra backend local com Postgres descartável (`tests/run_fake_email.py` sobe um que grava os e-mails em arquivo). Nunca contra produção. Em banco vazio, `e2e_meet2.py` falha 1 de 8: espera a sala principal já com link do Meet. Tela: `npm test`.
 
 ## Módulos
 
@@ -53,6 +53,7 @@ Não é o MHPEP nem o pepmh: são outros sistemas, com outros repositórios.
 | `/mentoria`, `/historico` | `api/mentoria.py`, `video.py`, `historico.py`, `turmas.py` | `aulas_mentoria`, `salas_mentoria`, `turmas` |
 | `/pergunte-ia` (docentes) | `api/pergunte_ia.py` | `pergunte_ia` |
 | `/admin` | `api/admin.py` | `usuarios` |
+| `/meus-dados` (todo perfil) | `api/meus_dados.py` | `usuarios`, `webauthn_credentials`, `email_codigos` |
 
 As telas chamam `/api/...` no Next, que repassa ao backend por `frontend/src/lib/proxy.ts`.
 
@@ -64,14 +65,16 @@ As telas chamam `/api/...` no Next, que repassa ao backend por `frontend/src/lib
 
 **Login:** e-mail e senha (bcrypt), JWT de 24 h, bloqueio de 15 min após 8 erros. Cadastro público: código por e-mail (15 min) → pendente → aprovação no Admin. O perfil é relido do banco a cada chamada.
 **Perfis no banco:** `admin`, `professor`, `mentor`, `aluno`. Na tela, `professor` aparece como **Profissional**.
-**Face ID:** só é oferecido logo após o login com senha e vale apenas no endereço em que foi ativado. Não mude `WEBAUTHN_RP_ID`.
+**Face ID:** ativa e desativa em Meus dados (também é oferecido após o login com senha); vale apenas no endereço em que foi ativado. Código da tela em `lib/biometria.ts`. Não mude `WEBAUTHN_RP_ID`.
 **Conta Master** (`MASTER_EMAIL`): protegida no servidor contra exclusão, rebaixamento e troca de e-mail.
+**Travas do Admin:** ninguém desativa, rebaixa ou exclui a si mesmo, nem o último admin ativo. `_proteger_admin` roda na mesma transação da alteração. Ação que apaga ou tira acesso usa `components/ConfirmarModal.tsx`, com o nome da pessoa, nunca `confirm()`. Listas de pessoas usam `lib/listas.ts` e `components/Paginacao.tsx`.
+**Troca de e-mail** em Meus dados: pede a senha e um código enviado ao endereço novo; o código só vale para aquele endereço.
 
 Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de propósito: não renomear.
 
 ## Problemas conhecidos (19/12/2026)
 
-1. Não existe tela "Meus dados", embora o login a cite. "Esqueci minha senha" só mostra "Função em breve". Só o admin troca senha.
+1. "Esqueci minha senha" só mostra "Função em breve": quem esqueceu depende do admin.
 2. Trocar a senha não derruba sessões abertas (o token vale até 24 h).
 3. Excluir um usuário apaga em cascata as fichas de paciente e os prontuários dele.
 4. O backup diário por e-mail leva o banco inteiro: decidir como proteger antes de ter paciente real.
@@ -80,7 +83,7 @@ Nomes internos antigos (tabelas `*_mentoria`, salas `MentoriaTEGO-*`) ficaram de
 
 - **(a) Cadastro de paciente, bloqueio clínico e IA só com Gemini.** Feita. Falta remover `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` da Railway (o código não usa mais).
 - **(b) Datas pt-BR + Exames do Pré-natal.** Feita. Exame exige ficha de paciente; `gestacoes_usuario` segue sem uso.
-- **(c) Meus dados + proteção do Admin.** Tela `/meus-dados` (nome, senha, aparelhos com Face ID), derrubar sessões ao trocar senha, registro das ações do admin, impedir exclusão de usuário com prontuário.
+- **(c) Meus dados + proteção do Admin.** Feita: tela `/meus-dados`, travas, confirmação com nome, busca, filtro e paginação, aviso de revisão no Prontuário + IA. Ficaram de fora: derrubar sessões ao trocar senha, registro das ações do admin e impedir exclusão de usuário com prontuário.
 - **(d) Menu, carregamento e nome TEGO AprovaIA.** Menu por perfil, estados de carregamento, troca do nome nas telas, e-mails e app instalado.
 
 Decidido pelo Harrison em 19/12/2026: mentor não acessa o clínico; "Profissional" é o `professor` de hoje; aluno mantém o relato clínico de estudo (`api/relato.py`). O relato só tem API, sem tela: quando houver, avisar para não usar dado de paciente real.

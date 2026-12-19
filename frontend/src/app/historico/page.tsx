@@ -5,6 +5,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { HistoricoView } from "@/components/historico/HistoricoView";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 import { AlunoResumo, Historico, ROLE_LABEL, fmtData } from "@/lib/historico-types";
+import { ConfirmarModal, type Confirmacao } from "@/components/ConfirmarModal";
+import { Paginacao } from "@/components/Paginacao";
+import { buscarPessoas, paginar } from "@/lib/listas";
 import { EntrarTurma, GerenciarTurmas, useTurmas } from "@/components/historico/Turmas";
 
 type Aba = "meu" | "alunos" | "turmas";
@@ -25,6 +28,9 @@ export default function HistoricoPage() {
   const [nota, setNota] = useState("");
   const [salvandoNota, setSalvandoNota] = useState(false);
   const [filtroTurma, setFiltroTurma] = useState("");
+  const [filtroStatus, setFiltroStatus] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [confirma, setConfirma] = useState<Confirmacao | null>(null);
   const { turmas, recarregar: recarregarTurmas } = useTurmas();
 
   useEffect(() => {
@@ -62,15 +68,15 @@ export default function HistoricoPage() {
   useEffect(() => { if (aba === "alunos" && docente && alunos === null) carregarAlunos(); }, [aba, docente, alunos, carregarAlunos]);
 
   // master, professores e mentores podem apagar simulados (os seus e os dos alunos das suas turmas)
-  async function apagarSimulado(id: string, alunoId?: string) {
-    if (!confirm("Apagar este simulado de vez? Ele sai do histórico e as notas dele deixam de contar.")) return;
-    setErro("");
-    try {
-      await apiDelete(`/api/historico/simulados/${id}`);
-      if (alunoId) { await abrirAluno(alunoId); setAlunos(null); } else await carregarMeu();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível apagar o simulado.");
-    }
+  function apagarSimulado(id: string, dono: { id: string; nome: string }, meuProprio: boolean) {
+    setConfirma({
+      titulo: "Apagar este simulado?", nome: dono.nome, detalhe: meuProprio ? "Seu simulado" : "Simulado do aluno", acao: "Apagar de vez",
+      texto: "Ele sai do histórico e as notas dele deixam de contar. Não dá para desfazer.",
+      onConfirmar: async () => {
+        await apiDelete(`/api/historico/simulados/${id}`);
+        if (meuProprio) await carregarMeu(); else { await abrirAluno(dono.id); setAlunos(null); }
+      },
+    });
   }
 
   async function abrirAluno(id: string) {
@@ -107,8 +113,10 @@ export default function HistoricoPage() {
     } finally { setSalvandoNota(false); }
   }
 
-  const filtrados = (alunos ?? []).filter((a) =>
-    !busca || a.nome.toLowerCase().includes(busca.toLowerCase()) || a.email.toLowerCase().includes(busca.toLowerCase()));
+  const filtrados = buscarPessoas(alunos ?? [], busca)
+    .filter((a) => !filtroStatus || (filtroStatus === "alerta") === (a.alertas.length > 0));
+  const pag = paginar(filtrados, pagina);
+  useEffect(() => { setPagina(1); }, [busca, filtroStatus, filtroTurma]);
 
   const btnAba = (id: Aba, label: string) => (
     <button onClick={() => { setAba(id); setAlunoSel(null); }}
@@ -130,6 +138,8 @@ export default function HistoricoPage() {
         </div>
         {docente && <div className="row">{btnAba("meu", "Meu histórico")}{btnAba("alunos", "Alunos")}{btnAba("turmas", "Turmas")}</div>}
       </div>
+
+      <ConfirmarModal pedido={confirma} onFechar={() => setConfirma(null)} />
 
       {erro && (
         <div className="card" style={{ background: "var(--bad-50)", borderColor: "var(--bad)", color: "var(--bad)", marginBottom: 14 }}>
@@ -153,7 +163,7 @@ export default function HistoricoPage() {
                 </button>
                 {msgData && <span style={{ fontSize: ".85rem", color: "var(--ink-3)" }}>{msgData}</span>}
               </div>
-              <HistoricoView h={meu} onApagarSimulado={docente ? (id) => apagarSimulado(id) : undefined} />
+              <HistoricoView h={meu} onApagarSimulado={docente ? (id) => apagarSimulado(id, meu.usuario, true) : undefined} />
             </>
           )}
         </>
@@ -170,8 +180,14 @@ export default function HistoricoPage() {
                 {turmas.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
               </select>
             )}
-            <input placeholder="Buscar por nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)}
-              style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8, minWidth: 220 }} />
+            <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} aria-label="Filtrar por status"
+              style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8 }}>
+              <option value="">Todos os status</option>
+              <option value="alerta">Com alerta</option>
+              <option value="ok">Sem alerta</option>
+            </select>
+            <input type="search" aria-label="Buscar aluno por nome ou e-mail" placeholder="Buscar por nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)}
+              style={{ padding: ".45rem .7rem", border: "1px solid var(--line)", borderRadius: 8, minWidth: 260 }} />
           </div>
           {alunos === null && <p>Carregando alunos…</p>}
           {alunos !== null && filtrados.length === 0 && (
@@ -191,7 +207,7 @@ export default function HistoricoPage() {
                 </thead>
               )}
               <tbody>
-                {filtrados.map((a) => (
+                {pag.itens.map((a) => (
                   <tr key={a.id} onClick={() => abrirAluno(a.id)} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }}>
                     <td style={{ padding: "8px 4px" }}><strong>{a.nome}</strong><div style={{ color: "var(--ink-3)", fontSize: ".75rem" }}>{a.email}{a.turmas?.length ? ` · ${a.turmas.join(", ")}` : ""}</div></td>
                     <td>{a.questoes}</td>
@@ -211,6 +227,7 @@ export default function HistoricoPage() {
               </tbody>
             </table>
           </div>
+          <Paginacao {...pag} onPagina={setPagina} />
         </div>
       )}
 
@@ -253,7 +270,7 @@ export default function HistoricoPage() {
           </div>
 
           <HistoricoView h={alunoSel} mostrarDocencia={false}
-            onApagarSimulado={docente ? (id) => apagarSimulado(id, alunoSel.usuario.id) : undefined} />
+            onApagarSimulado={docente ? (id) => apagarSimulado(id, alunoSel.usuario, false) : undefined} />
         </div>
       )}
     </div>

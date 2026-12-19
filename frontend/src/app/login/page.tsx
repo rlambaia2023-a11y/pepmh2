@@ -2,6 +2,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Rodape from '@/components/Rodape';
+import { ativarBiometria, credencialLocal, loginWithBiometric, waSupported } from '@/lib/biometria';
 
 // ─── Cookie helpers ───────────────────────────────────────────────────────
 function setAuthCookie(token?: string) {
@@ -13,126 +14,6 @@ function setAuthCookie(token?: string) {
 function clearAuthCookie() {
   document.cookie = 'mt_auth2=; path=/; max-age=0; SameSite=Strict';
   document.cookie = 'mt_tok=; path=/; max-age=0; SameSite=Strict';
-}
-
-// ─── WebAuthn helpers ─────────────────────────────────────────────────────
-function bufToB64url(buf: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function b64urlToBuf(b64: string): ArrayBuffer {
-  const base64 = b64.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
-  const binary = atob(padded);
-  const buf = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) buf[i] = binary.charCodeAt(i);
-  return buf.buffer;
-}
-function waSupported(): boolean {
-  return typeof window !== 'undefined' && !!window.PublicKeyCredential;
-}
-function hasLocalCredential(): boolean {
-  return !!(typeof window !== 'undefined' && localStorage.getItem('mt_webauthn_cred'));
-}
-
-// ─── Login com biometria ──────────────────────────────────────────────────
-async function loginWithBiometric(): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }> {
-  try {
-    const optRes = await fetch('/api/auth/webauthn/login-options', { method: 'POST' });
-    if (!optRes.ok) return { ok: false, error: 'Servidor indisponível' };
-    const opts = await optRes.json();
-    const challengeKey: string = opts.challenge;
-    const credential = await navigator.credentials.get({
-      publicKey: {
-        challenge: b64urlToBuf(opts.challenge),
-        rpId: opts.rpId,
-        allowCredentials: (opts.allowCredentials ?? []).map((c: { id: string; type: string }) => ({
-          id: b64urlToBuf(c.id),
-          type: c.type as PublicKeyCredentialType,
-        })),
-        userVerification: 'required',
-        timeout: 60000,
-      },
-    }) as PublicKeyCredential | null;
-    if (!credential) return { ok: false, error: 'Cancelado pelo usuário' };
-    const assertionRes = credential.response as AuthenticatorAssertionResponse;
-    const payload = {
-      id: credential.id,
-      rawId: bufToB64url(credential.rawId),
-      type: credential.type,
-      challengeKey,
-      response: {
-        authenticatorData: bufToB64url(assertionRes.authenticatorData),
-        clientDataJSON: bufToB64url(assertionRes.clientDataJSON),
-        signature: bufToB64url(assertionRes.signature),
-        userHandle: assertionRes.userHandle ? bufToB64url(assertionRes.userHandle) : null,
-      },
-    };
-    const verRes = await fetch('/api/auth/webauthn/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    });
-    const data = await verRes.json();
-    if (!verRes.ok) return { ok: false, error: data.detail || 'Falha na verificação' };
-    return { ok: true, data };
-  } catch (err: unknown) {
-    const name = (err as { name?: string }).name;
-    if (name === 'NotAllowedError') return { ok: false, error: 'Biometria cancelada' };
-    return { ok: false, error: 'Erro ao usar biometria' };
-  }
-}
-
-async function registerBiometric(token: string): Promise<{ ok: boolean; credentialId?: string; error?: string }> {
-  try {
-    const optRes = await fetch('/api/auth/webauthn/register-options', {
-      method: 'POST', headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!optRes.ok) return { ok: false, error: 'Servidor indisponível' };
-    const opts = await optRes.json();
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        challenge: b64urlToBuf(opts.challenge),
-        rp: { name: opts.rp.name, id: opts.rp.id },
-        user: { id: b64urlToBuf(opts.user.id), name: opts.user.name, displayName: opts.user.displayName },
-        pubKeyCredParams: opts.pubKeyCredParams,
-        authenticatorSelection: {
-          authenticatorAttachment: 'platform' as AuthenticatorAttachment,
-          residentKey: 'required' as ResidentKeyRequirement,
-          userVerification: 'required' as UserVerificationRequirement,
-        },
-        timeout: 60000,
-      },
-    }) as PublicKeyCredential | null;
-    if (!credential) return { ok: false, error: 'Cancelado' };
-    const attRes = credential.response as AuthenticatorAttestationResponse;
-    const ua = navigator.userAgent;
-    const deviceName = ua.includes('iPhone') ? 'iPhone — Face ID'
-      : ua.includes('iPad') ? 'iPad — Face ID'
-      : ua.includes('Mac') ? 'Mac — Touch ID'
-      : ua.includes('Android') ? 'Android — Biometria'
-      : 'Dispositivo desconhecido';
-    const payload = {
-      id: credential.id,
-      rawId: bufToB64url(credential.rawId),
-      type: credential.type,
-      deviceName,
-      response: {
-        attestationObject: bufToB64url(attRes.attestationObject),
-        clientDataJSON: bufToB64url(attRes.clientDataJSON),
-      },
-    };
-    const verRes = await fetch('/api/auth/webauthn/register', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await verRes.json();
-    if (!verRes.ok) return { ok: false, error: data.detail || 'Falha no registro' };
-    return { ok: true, credentialId: data.credentialId };
-  } catch (err: unknown) {
-    const name = (err as { name?: string }).name;
-    if (name === 'NotAllowedError') return { ok: false, error: 'Biometria cancelada' };
-    return { ok: false, error: 'Erro ao registrar biometria' };
-  }
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────
@@ -218,7 +99,7 @@ function LoginContent() {
     localStorage.removeItem('mt_user');
     const supported = waSupported();
     setBioAvailable(supported);
-    setHasCred(supported && hasLocalCredential());
+    setHasCred(supported && !!credencialLocal());
   }, []);
 
   function switchTab(t: 'entrar' | 'cadastro') {
@@ -248,7 +129,7 @@ function LoginContent() {
       localStorage.setItem('mt_token', data.access_token);
       localStorage.setItem('mt_user', JSON.stringify({ id: data.id, nome: data.nome, email: data.email, role: data.role }));
       setAuthCookie(data.access_token);
-      if (bioAvailable && !hasLocalCredential()) {
+      if (bioAvailable && !credencialLocal()) {
         setPendingToken(data.access_token);
         setOfferBio(true);
       } else {
@@ -274,9 +155,8 @@ function LoginContent() {
   // ── Cadastrar biometria ──────────────────────────────────────────────────
   async function handleRegisterBio() {
     setBioLoading(true); setErro('');
-    const result = await registerBiometric(pendingToken);
+    await ativarBiometria(pendingToken);
     setBioLoading(false);
-    if (result.credentialId) localStorage.setItem('mt_webauthn_cred', result.credentialId);
     router.replace(nextRoute);
   }
 
@@ -491,7 +371,7 @@ function LoginContent() {
               🔒 {bioLoading ? 'Verificando...' : 'Entrar com Face ID ou digital'}
             </button>
             <p style={{ textAlign: 'center', marginTop: '.5rem', fontSize: '.72rem', color: '#94a3b8', lineHeight: 1.5 }}>
-              Só funciona depois de ativar em Meus dados (ou Configurações). A senha continua valendo.
+              Para usar, entre com a senha e ative em <strong>Meus dados</strong>, no menu. A senha continua valendo.
             </p>
           </form>
         )}

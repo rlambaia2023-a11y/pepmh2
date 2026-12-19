@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import BackupPainel from '@/components/BackupPainel';
 import BotaoBackupCompleto from '@/components/BotaoBackupCompleto';
+import { ConfirmarModal, type Confirmacao } from '@/components/ConfirmarModal';
+import { Paginacao } from '@/components/Paginacao';
+import { buscarPessoas, paginar, statusConta } from '@/lib/listas';
 
 interface Usuario {
   id: string;
@@ -39,6 +42,8 @@ const ROLE_COLOR: Record<string, string> = {
   admin: '#7c3aed', professor: '#c73b82', mentor: '#0ea5e9', aluno: '#16a34a',
 };
 
+const filtro: React.CSSProperties = { padding: '.55rem .8rem', border: '1px solid #d5d9e0', borderRadius: '.5rem', fontSize: '.88rem', background: '#fff' };
+
 export default function AdminPage() {
   const router = useRouter();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -60,6 +65,13 @@ export default function AdminPage() {
   const [histModal, setHistModal] = useState<HistoricoAdm | null>(null);
   const [histCarregando, setHistCarregando] = useState(false);
   const [histMsg, setHistMsg] = useState('');
+  const [busca, setBusca] = useState('');
+  const [filtroPerfil, setFiltroPerfil] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [confirma, setConfirma] = useState<Confirmacao | null>(null);
+
+  useEffect(() => { setPagina(1); }, [busca, filtroPerfil, filtroStatus]);
 
   const token = typeof window !== 'undefined' ? localStorage.getItem('mt_token') : null;
   const userRaw = typeof window !== 'undefined' ? localStorage.getItem('mt_user') : null;
@@ -102,20 +114,31 @@ export default function AdminPage() {
     finally { setSalvando(false); }
   }
 
-  async function toggleAtivo(u: Usuario) {
+  // Devolve o erro, ou nada se deu certo
+  async function mudarAtivo(u: Usuario, ativo: boolean): Promise<string | void> {
     setMsg('');
-    try {
-      const res = await fetch(`/api/admin/usuarios/${u.id}`, {
-        method: 'PATCH',
-        headers: { ...h(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ativo: !u.ativo }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setMsg(`❌ ${data.detail || 'Não foi possível alterar o usuário.'}`);
-      }
-    } catch { setMsg('❌ Erro de conexão'); }
+    const res = await fetch(`/api/admin/usuarios/${u.id}`, {
+      method: 'PATCH',
+      headers: { ...h(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ativo }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return data.detail || 'Não foi possível alterar o usuário.';
+    setMsg(`✅ ${u.nome}: acesso ${ativo ? 'ativado' : 'desativado'}.`);
     await carregar();
+  }
+
+  async function toggleAtivo(u: Usuario) {
+    if (!u.ativo) {
+      const falha = await mudarAtivo(u, true).catch(() => 'Erro de conexão');
+      if (falha) setMsg(`❌ ${falha}`);
+      return;
+    }
+    setConfirma({
+      titulo: 'Desativar este usuário?', nome: u.nome, detalhe: `${u.email} · ${ROLE_LABEL[u.role]}`, acao: 'Desativar',
+      texto: 'A pessoa perde o acesso na hora. Os dados dela continuam guardados e você pode ativar de novo quando quiser.',
+      onConfirmar: () => mudarAtivo(u, false),
+    });
   }
 
   async function salvarSenha() {
@@ -168,11 +191,19 @@ export default function AdminPage() {
     finally { setProcessando(false); }
   }
 
-  async function decidir(u: Usuario, acao: 'aprovar' | 'rejeitar') {
-    if (acao === 'rejeitar' && !confirm(`Rejeitar o cadastro de ${u.nome}?`)) return;
+  function rejeitar(u: Usuario) {
+    setConfirma({
+      titulo: 'Rejeitar este cadastro?', nome: u.nome, detalhe: `${u.email} · ${ROLE_LABEL[u.role]}`, acao: 'Rejeitar',
+      texto: 'A pessoa não poderá entrar e receberá um e-mail avisando.',
+      onConfirmar: () => decidir(u, 'rejeitar'),
+    });
+  }
+
+  async function decidir(u: Usuario, acao: 'aprovar' | 'rejeitar'): Promise<string | void> {
     setMsg('');
     const res = await fetch(`/api/admin/usuarios/${u.id}/${acao}`, { method: 'POST', headers: h() });
     const data = await res.json().catch(() => ({}));
+    if (!res.ok && acao === 'rejeitar') return data.detail || 'Não foi possível rejeitar.';
     setMsg(res.ok ? `✅ ${data.message || 'Feito.'} ${acao === 'aprovar' ? 'Enviamos um e-mail avisando.' : ''}` : `❌ ${data.detail || 'Erro'}`);
     await carregar();
   }
@@ -188,32 +219,38 @@ export default function AdminPage() {
     finally { setHistCarregando(false); }
   }
 
-  async function apagarSimulado(s: SimuladoAdm) {
-    if (!histModal) return;
-    if (!confirm(`Apagar este simulado (${s.total_questoes ?? '?'} questões, ${dataBR(s.data)})? Não dá para desfazer.`)) return;
-    setHistMsg('');
-    try {
-      const res = await fetch(`/api/historico/simulados/${s.id}`, { method: 'DELETE', headers: h() });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setHistMsg(`❌ ${data.detail || 'Não foi possível apagar.'}`); return; }
-      await abrirHistorico(histModal.usuario.id);
-      setHistMsg('✅ Simulado apagado.');
-    } catch { setHistMsg('❌ Erro de conexão'); }
-  }
-
-  async function apagarHistorico() {
+  function apagarSimulado(s: SimuladoAdm) {
     if (!histModal) return;
     const u = histModal.usuario;
-    if (!confirm(`Apagar TODO o histórico de estudo de ${u.nome}?\n\nSaem: questões respondidas, simulados e a linha do tempo. A conta, turmas, flashcards, cronograma e aulas continuam.\n\nNão dá para desfazer.`)) return;
-    if (!confirm(`Confirma mesmo? O histórico de ${u.nome} será zerado agora.`)) return;
-    setHistMsg('');
-    try {
-      const res = await fetch(`/api/admin/usuarios/${u.id}/historico`, { method: 'DELETE', headers: h() });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setHistMsg(`❌ ${data.detail || 'Não foi possível apagar.'}`); return; }
-      await abrirHistorico(u.id);
-      setHistMsg(`✅ Histórico zerado: ${data.questoes} respostas, ${data.simulados} simulados e ${data.atividades} registros da linha do tempo apagados.`);
-    } catch { setHistMsg('❌ Erro de conexão'); }
+    setConfirma({
+      titulo: 'Apagar este simulado?', nome: u.nome, detalhe: `Simulado de ${s.total_questoes ?? '?'} questões, ${dataBR(s.data)}`, acao: 'Apagar de vez',
+      texto: 'O simulado sai do histórico da pessoa. Não dá para desfazer.',
+      onConfirmar: async () => {
+        setHistMsg('');
+        const res = await fetch(`/api/historico/simulados/${s.id}`, { method: 'DELETE', headers: h() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return data.detail || 'Não foi possível apagar.';
+        await abrirHistorico(u.id);
+        setHistMsg('✅ Simulado apagado.');
+      },
+    });
+  }
+
+  function apagarHistorico() {
+    if (!histModal) return;
+    const u = histModal.usuario;
+    setConfirma({
+      titulo: 'Apagar TODO o histórico de estudo?', nome: u.nome, detalhe: u.email, acao: 'Apagar tudo',
+      texto: 'Saem as questões respondidas, os simulados e a linha do tempo. A conta, turmas, flashcards, cronograma e aulas continuam. Não dá para desfazer.',
+      onConfirmar: async () => {
+        setHistMsg('');
+        const res = await fetch(`/api/admin/usuarios/${u.id}/historico`, { method: 'DELETE', headers: h() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return data.detail || 'Não foi possível apagar.';
+        await abrirHistorico(u.id);
+        setHistMsg(`✅ Histórico zerado: ${data.questoes} respostas, ${data.simulados} simulados e ${data.atividades} registros da linha do tempo apagados.`);
+      },
+    });
   }
 
   async function testarEmail() {
@@ -228,6 +265,9 @@ export default function AdminPage() {
   }
 
   const pendentes = usuarios.filter(u => u.cadastro_status === 'pendente');
+  const filtrados = buscarPessoas(usuarios, busca)
+    .filter(u => (!filtroPerfil || u.role === filtroPerfil) && (!filtroStatus || statusConta(u) === filtroStatus));
+  const pag = paginar(filtrados, pagina);
   const por_role = (r: string) => usuarios.filter(u => u.role === r);
 
   return (
@@ -380,7 +420,7 @@ export default function AdminPage() {
                       style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: '.4rem', padding: '.4rem .8rem', fontSize: '.78rem', cursor: 'pointer', fontWeight: 700 }}>
                       ✓ Aprovar
                     </button>
-                    <button onClick={() => decidir(u, 'rejeitar')}
+                    <button onClick={() => rejeitar(u)}
                       style={{ background: '#fff0f3', color: '#c0392b', border: '1px solid #fca5a5', borderRadius: '.4rem', padding: '.4rem .8rem', fontSize: '.78rem', cursor: 'pointer', fontWeight: 700 }}>
                       ✕ Rejeitar
                     </button>
@@ -400,8 +440,28 @@ export default function AdminPage() {
                 ))}
               </div>
 
+              {/* Busca e filtros */}
+              <div className="row" style={{ marginBottom: '.75rem' }}>
+                <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome ou e-mail"
+                  aria-label="Buscar usuário por nome ou e-mail" style={{ ...filtro, flex: 1, minWidth: 200 }} />
+                <select value={filtroPerfil} onChange={e => setFiltroPerfil(e.target.value)} aria-label="Filtrar por perfil" style={filtro}>
+                  <option value="">Todos os perfis</option>
+                  <option value="admin">Admin</option>
+                  <option value="professor">Profissional</option>
+                  <option value="mentor">Mentor</option>
+                  <option value="aluno">Aluno</option>
+                </select>
+                <select value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)} aria-label="Filtrar por status" style={filtro}>
+                  <option value="">Todos os status</option>
+                  <option value="ativo">Ativos</option>
+                  <option value="pendente">Pendentes</option>
+                  <option value="inativo">Desativados</option>
+                </select>
+              </div>
+              {filtrados.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: '#666' }}>Nenhum usuário encontrado com esses filtros.</div>}
+
               {/* Tabela */}
-              {usuarios.map(u => (
+              {pag.itens.map(u => (
                 <div key={u.id} style={{
                   background: '#fff', border: '1px solid #e8e8f0', borderRadius: '.75rem',
                   padding: '1rem 1.25rem', marginBottom: '.6rem',
@@ -409,7 +469,7 @@ export default function AdminPage() {
                   opacity: u.ativo ? 1 : .55,
                 }}>
                   <div style={{ flex: 1, minWidth: '180px' }}>
-                    <div style={{ fontWeight: 700, color: '#1a1a2e', fontSize: '.9rem' }}>{u.nome}{u.master && <span title="Conta protegida: não pode ser excluída" style={{ fontSize: '.7rem', color: '#7c3aed', fontWeight: 600 }}> · 🔒 Master</span>}</div>
+                    <div style={{ fontWeight: 700, color: '#1a1a2e', fontSize: '.9rem' }}>{u.nome}{u.master && <span title="Conta protegida: não pode ser excluída" style={{ fontSize: '.7rem', color: '#7c3aed', fontWeight: 600 }}> · 🔒 Master</span>}{u.id === user?.id && <span style={{ fontSize: '.7rem', color: '#555', fontWeight: 600 }}> · você</span>}</div>
                     <div style={{ fontSize: '.75rem', color: '#888' }}>{u.email}</div>
                     {u.bio && <div style={{ fontSize: '.72rem', color: '#aaa', marginTop: '.15rem' }}>{u.bio}</div>}
                   </div>
@@ -465,10 +525,13 @@ export default function AdminPage() {
                   </div>
                 </div>
               ))}
+              <Paginacao {...pag} onPagina={setPagina} />
             </>
           )}
         </>
       )}
+
+      <ConfirmarModal pedido={confirma} onFechar={() => setConfirma(null)} />
 
       {/* Modal histórico e simulados */}
       {histModal && (

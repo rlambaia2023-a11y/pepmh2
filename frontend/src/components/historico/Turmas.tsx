@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/tego-api";
 import { ROLE_LABEL, fmtData } from "@/lib/historico-types";
+import { ConfirmarModal, type Confirmacao } from "@/components/ConfirmarModal";
 
 export type Turma = {
   id: string; nome: string; codigo?: string; ativa: boolean; created_at: string;
@@ -96,10 +97,13 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
     catch (e) { setErro(e instanceof Error ? e.message : "Erro ao abrir a turma."); }
   }
 
-  async function remover(turmaId: string, m: Membro) {
-    if (!confirm(`Remover ${m.nome} da turma?`)) return;
-    try { await apiDelete(`/api/turmas/${turmaId}/membros/${m.id}`); setAberta(null); onMudou(); }
-    catch (e) { setErro(e instanceof Error ? e.message : "Erro ao remover."); }
+  const [confirma, setConfirma] = useState<Confirmacao | null>(null);
+  function remover(t: Turma, m: Membro) {
+    setConfirma({
+      titulo: "Remover da turma?", nome: m.nome, detalhe: `Turma: ${t.nome}`, acao: "Remover",
+      texto: "A pessoa sai desta turma. Para voltar, ela precisa do código da turma.",
+      onConfirmar: async () => { await apiDelete(`/api/turmas/${t.id}/membros/${m.id}`); setAberta(null); onMudou(); },
+    });
   }
 
   async function alterar(id: string, corpo: Record<string, unknown>) {
@@ -120,6 +124,7 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
 
   return (
     <div className="stack">
+      <ConfirmarModal pedido={confirma} onFechar={() => setConfirma(null)} />
       {erro && <div className="card" style={{ background: "var(--bad-50)", color: "var(--bad)", borderColor: "var(--bad)" }}>{erro}</div>}
 
       <div className="card">
@@ -170,7 +175,7 @@ export function GerenciarTurmas({ turmas, onMudou, role }: { turmas: Turma[] | n
               {membros === null ? <p>Carregando…</p> : membros.map((m) => (
                 <div key={m.id} className="row between" style={{ borderTop: "1px solid var(--line)", padding: "6px 0", fontSize: ".86rem" }}>
                   <span><strong>{m.nome}</strong> <span style={{ color: "var(--ink-3)" }}>· {m.papel === "docente" ? (ROLE_LABEL[m.role] ?? "Mentor") : "Aluno"} · {m.email}</span></span>
-                  <button onClick={() => remover(t.id, m)} style={{ ...botaoClaro, color: "var(--bad)" }}>Remover</button>
+                  <button onClick={() => remover(t, m)} style={{ ...botaoClaro, color: "var(--bad)" }}>Remover</button>
                 </div>
               ))}
             </div>

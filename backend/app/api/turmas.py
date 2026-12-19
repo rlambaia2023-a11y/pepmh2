@@ -46,6 +46,8 @@ async def _turma(pool, turma_id: str):
 async def _eh_docente_da_turma(pool, usuario, turma_id) -> bool:
     if usuario["role"] == "admin":
         return True
+    if usuario["role"] not in ROLES_DOCENTES:      # virou aluno depois de ser mentor: não vê membros nem e-mails
+        return False
     return bool(await pool.fetchval(
         "SELECT 1 FROM turma_membros WHERE turma_id=$1 AND usuario_id=$2 AND papel='docente'", turma_id, usuario["id"]))
 

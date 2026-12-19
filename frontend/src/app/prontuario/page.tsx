@@ -91,6 +91,12 @@ export default function ProntuarioPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <ProntuarioForm onSubmit={gerarSoap} loading={loading} />
           <div className="space-y-3">
+            {soap && fonte !== "unavailable" && (
+              <div role="note" className="bg-amber-50 border-2 border-amber-400 text-amber-900 rounded-lg px-4 py-3 text-sm">
+                <strong className="block">⚠️ Texto gerado por IA: revise antes de salvar</strong>
+                O médico responsável precisa conferir e validar todo o conteúdo. A IA pode errar ou omitir informações.
+              </div>
+            )}
             <SoapViewer soap={soap} loading={loading} />
             {soap && fonte !== "unavailable" && (
               <div className="flex items-center gap-3 flex-wrap">
@@ -99,7 +105,7 @@ export default function ProntuarioPage() {
                   {salvo ? "Salvo no prontuário ✓" : salvando ? "Salvando…" : "💾 Salvar no prontuário"}
                 </button>
                 <span className="text-xs text-slate-700">Paciente: <b>{ultimo?.paciente.nome.trim() || "não identificada"}</b></span>
-                <span className="text-xs text-slate-500">Revise o SOAP antes de salvar: a IA pode errar.</span>
+                <span className="text-xs text-amber-900 font-medium">Salve só depois da revisão do médico responsável.</span>
               </div>
             )}
           </div>
